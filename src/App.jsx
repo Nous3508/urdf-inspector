@@ -173,11 +173,11 @@ function AiPanel({ report, apiKey, setApiKey }) {
     const node = chatRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, busy]);
-  const ask = async (preset, localReply) => {
+  const ask = async (preset, localReply, displayText) => {
     const prompt = (typeof preset === 'string' ? preset : question).trim();
     if (!prompt || busy) return;
     setQuestion('');
-    setMessages(current => [...current, { role: 'user', text: prompt }]);
+    setMessages(current => [...current, { role: 'user', text: (typeof displayText === 'string' && displayText) || prompt }]);
     if (!apiKey) {
       setMessages(current => [...current, { role: 'assistant', text: localReply || '当前未配置 DeepSeek API Key。我可以先基于本地解析结果回答。请在设置中填入 Key 后启用联网分析。' }]);
       return;
@@ -195,7 +195,7 @@ function AiPanel({ report, apiKey, setApiKey }) {
       setMessages(current => [...current, { role: 'assistant', text: `DeepSeek 请求失败：${error.name === 'AbortError' ? '请求超时（30 秒）' : error.message}` }]);
     } finally { clearTimeout(timeout); setBusy(false); }
   };
-  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail="URDF 解释与报告生成" /><Badge tone={apiKey ? 'teal' : 'muted'}>{apiKey ? 'API 已连接' : '本地模式'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text"><Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report))} disabled={!report}><Bot size={12} />复核关节类型</button></div><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder="例如：为什么这个 joint 没有 limit？" /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><details className="api-settings"><summary><Settings2 size={13} /> DeepSeek API 设置</summary><div className="api-fields"><input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-..." /><small>仅保存在当前浏览器会话，不会上传到本地服务器。</small></div></details></div>;
+  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail="URDF 解释与报告生成" /><Badge tone={apiKey ? 'teal' : 'muted'}>{apiKey ? 'API 已连接' : '本地模式'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text"><Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report}><Bot size={12} />复核关节类型</button></div><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder="例如：为什么这个 joint 没有 limit？" /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><details className="api-settings"><summary><Settings2 size={13} /> DeepSeek API 设置</summary><div className="api-fields"><input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-..." /><small>仅保存在当前浏览器会话，不会上传到本地服务器。</small></div></details></div>;
 }
 
 function reportText(report) {

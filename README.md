@@ -46,6 +46,12 @@ Link 参数和白天主题：
 
 <img src="docs/images/validation.png" alt="诊断结果" width="100%" />
 
+## 关节类型复核
+
+`fixed` 关节如果残留 `axis` / `limit` / `dynamics`，诊断里会直接标出来；如果什么都没有，工具不会硬猜，而是把每个 `fixed` 关节的子 link 几何、轴和运动链信息列出来。填入 DeepSeek Key 后，「复核关节类型」会让模型按高/中/低置信度给出建议；没有 Key 时就是这份本地证据清单。
+
+<img src="docs/images/ai-review.png" alt="关节类型复核" width="100%" />
+
 ## 运行
 
 仓库里已经带了构建好的 `dist/URDF_Inspector.html`，双击就能用，不需要 Node 或本地服务器。也可以双击 `start-urdf-inspector.bat`。
