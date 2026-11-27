@@ -128,7 +128,7 @@ html, body, #root { width: 100%; height: 100%; min-width: 0; overflow: hidden; }
 .app-shell { height: 100vh; min-height: 0; overflow: hidden; }
 .main-grid { height: auto; overflow: hidden; flex: 1 1 auto; }
 .left-rail, .workspace, .right-panel { min-height: 0; }
-.left-rail { overflow-y: auto; overscroll-behavior: contain; }
+.left-rail { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(133,133,143,.48) transparent; }
 .left-rail > * { flex: 0 0 auto; }
 .workspace { overflow: hidden; }
 .right-panel { overflow-x: hidden; overflow-y: auto; }
@@ -232,10 +232,10 @@ button, select, input { white-space: nowrap; }
 .right-panel > .control-panel { flex: 0 0 auto; }
 .link-list { max-height: min(52vh, 560px); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .joint-list { max-height: min(48vh, 500px); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
-.link-list::-webkit-scrollbar, .joint-list::-webkit-scrollbar, .right-panel::-webkit-scrollbar, .chat-messages::-webkit-scrollbar, .frame-list::-webkit-scrollbar { width: 7px; }
-.link-list::-webkit-scrollbar-thumb, .joint-list::-webkit-scrollbar-thumb, .right-panel::-webkit-scrollbar-thumb, .chat-messages::-webkit-scrollbar-thumb, .frame-list::-webkit-scrollbar-thumb { background: rgba(133,133,143,.48); border-radius: 99px; }
-.link-list::-webkit-scrollbar-track, .joint-list::-webkit-scrollbar-track, .right-panel::-webkit-scrollbar-track, .chat-messages::-webkit-scrollbar-track, .frame-list::-webkit-scrollbar-track { background: transparent; }
-.diagnostics-panel { min-height: 238px; }
+.left-rail::-webkit-scrollbar, .link-list::-webkit-scrollbar, .joint-list::-webkit-scrollbar, .right-panel::-webkit-scrollbar, .chat-messages::-webkit-scrollbar, .frame-list::-webkit-scrollbar { width: 7px; }
+.left-rail::-webkit-scrollbar-thumb, .link-list::-webkit-scrollbar-thumb, .joint-list::-webkit-scrollbar-thumb, .right-panel::-webkit-scrollbar-thumb, .chat-messages::-webkit-scrollbar-thumb, .frame-list::-webkit-scrollbar-thumb { background: rgba(133,133,143,.48); border-radius: 99px; }
+.left-rail::-webkit-scrollbar-track, .link-list::-webkit-scrollbar-track, .joint-list::-webkit-scrollbar-track, .right-panel::-webkit-scrollbar-track, .chat-messages::-webkit-scrollbar-track, .frame-list::-webkit-scrollbar-track { background: transparent; }
+.diagnostics-panel { min-height: 238px; flex: 0 0 auto; }
 .ai-panel { min-height: 300px; }
 .chat-messages { max-height: 240px; }
 .collapsed-panel-bar { min-height: 48px; flex: 0 0 auto; }
