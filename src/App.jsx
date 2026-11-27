@@ -193,10 +193,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showSettings]);
 
+  const lastSecondaryRef = useRef(secondaryPanel);
+
   useEffect(() => {
-    // 展开 AI / 诊断时把对应面板滚进右栏视野，避免它被关节面板挡在下方。
-    const target = rightPanelRef.current?.querySelector(secondaryPanel === 'ai' ? '.ai-panel' : '.diagnostics-panel');
-    target?.scrollIntoView({ block: 'start' });
+    // 展开 AI / 诊断时只滚动右栏自身，避免 scrollIntoView 连带滚动外层网格。
+    if (lastSecondaryRef.current === secondaryPanel) return;
+    lastSecondaryRef.current = secondaryPanel;
+    const panel = rightPanelRef.current;
+    if (!panel) return;
+    const target = panel.querySelector(secondaryPanel === 'ai' ? '.ai-panel' : '.diagnostics-panel');
+    if (!target) return;
+    const delta = target.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+    panel.scrollTo({ top: panel.scrollTop + delta, behavior: 'smooth' });
   }, [secondaryPanel]);
 
   const viewportCardRef = useRef(null);
