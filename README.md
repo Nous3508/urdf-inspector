@@ -1,6 +1,6 @@
 <h1 align="center">URDF Inspector</h1>
 
-<p align="center">本地运行的 URDF 检查、三维预览与参数编辑工具 · SolidWorks to URDF</p>
+<p align="center">本地运行的 URDF 检查、三维预览与参数编辑工具</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=6096F8" alt="License"></a>
