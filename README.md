@@ -1,10 +1,37 @@
-# URDF Inspector
+<h1 align="center">URDF Inspector</h1>
 
-本地运行的 URDF 检查和三维预览工具，主要处理 SolidWorks to URDF 导出的机器人包。
+<p align="center">本地运行的 URDF 检查、三维预览与参数编辑工具 · SolidWorks to URDF</p>
 
-做这个工具的起因是导出的 URDF 包经常有网格路径不对、质量数量级离谱、limit 写反之类的问题。只把模型显示出来还不够，还得能对着结构看参数、看检查结果，改完再把完整的包带回去。所以它把预览、参数查看、静态检查和简单的参数编辑放在了一起。
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=6096F8" alt="License"></a>
+  <img src="https://img.shields.io/github/last-commit/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=67C99B" alt="Last commit">
+  <a href="https://github.com/Nous3508/urdf-inspector/stargazers"><img src="https://img.shields.io/github/stars/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=E5B567" alt="Stars"></a>
+  <img src="https://img.shields.io/github/repo-size/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=8B5CF6" alt="Repo size">
+</p>
 
-![URDF Inspector 工作台](docs/images/hero.png)
+<p align="center">
+  <img src="https://img.shields.io/badge/node-%5E20.19%20%7C%7C%20%3E%3D22.12-339933?style=flat-square&amp;labelColor=0F1216&amp;logo=node.js&amp;logoColor=white" alt="Node">
+  <img src="https://img.shields.io/badge/react-19.3-61DAFB?style=flat-square&amp;labelColor=0F1216&amp;logo=react&amp;logoColor=06181f" alt="React">
+  <img src="https://img.shields.io/badge/three.js-r187-D8DEE3?style=flat-square&amp;labelColor=0F1216" alt="Three.js">
+  <img src="https://img.shields.io/badge/vite-8.3-646CFF?style=flat-square&amp;labelColor=0F1216&amp;logo=vite&amp;logoColor=white" alt="Vite">
+  <img src="https://img.shields.io/badge/urdf--loader-0.13-4B5563?style=flat-square&amp;labelColor=0F1216" alt="urdf-loader">
+  <img src="https://img.shields.io/badge/jszip-3.10-F7DF1E?style=flat-square&amp;labelColor=0F1216" alt="JSZip">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/build-single--file-67C99B?style=flat-square&amp;labelColor=0F1216" alt="Single file build">
+  <img src="https://img.shields.io/badge/DeepSeek-optional-6096F8?style=flat-square&amp;labelColor=0F1216" alt="DeepSeek optional">
+  <img src="https://img.shields.io/badge/coordinate-Z--up-E5B567?style=flat-square&amp;labelColor=0F1216" alt="Z-up">
+  <img src="https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&amp;labelColor=0F1216&amp;logo=windows&amp;logoColor=white" alt="Windows">
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
+</p>
+
+把 SolidWorks 导出的机器人包拖进来，先看模型和结构，再看哪里有问题。质量和关节参数可以直接改，改完把完整的 zip 导出去。
+
+<img src="docs/images/cards.png" alt="导入、检查、编辑" width="100%" />
 
 ## 功能
 
@@ -29,11 +56,11 @@ Link 参数和白天主题：
 
 | Link 结构 | 白天主题 |
 | --- | --- |
-| ![](docs/images/link-structure.png) | ![](docs/images/light-theme.png) |
+| <img src="docs/images/link-structure.png" alt="Link 结构" width="100%" /> | <img src="docs/images/light-theme.png" alt="白天主题" width="100%" /> |
 
 诊断结果（这个模型有两条警告）：
 
-![诊断结果](docs/images/validation.png)
+<img src="docs/images/validation.png" alt="诊断结果" width="100%" />
 
 ## 运行
 
