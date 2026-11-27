@@ -1,35 +1,19 @@
 <h1 align="center">URDF Inspector</h1>
 
-<p align="center">本地运行的 URDF 检查、三维预览与参数编辑工具</p>
-
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=6096F8" alt="License"></a>
-  <img src="https://img.shields.io/github/last-commit/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=67C99B" alt="Last commit">
-  <a href="https://github.com/Nous3508/urdf-inspector/stargazers"><img src="https://img.shields.io/github/stars/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=E5B567" alt="Stars"></a>
-  <img src="https://img.shields.io/github/repo-size/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=8B5CF6" alt="Repo size">
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/node-%5E20.19%20%7C%7C%20%3E%3D22.12-339933?style=flat-square&amp;labelColor=0F1216&amp;logo=node.js&amp;logoColor=white" alt="Node">
   <img src="https://img.shields.io/badge/react-19.3-61DAFB?style=flat-square&amp;labelColor=0F1216&amp;logo=react&amp;logoColor=06181f" alt="React">
-  <img src="https://img.shields.io/badge/three.js-r187-D8DEE3?style=flat-square&amp;labelColor=0F1216" alt="Three.js">
-  <img src="https://img.shields.io/badge/vite-8.3-646CFF?style=flat-square&amp;labelColor=0F1216&amp;logo=vite&amp;logoColor=white" alt="Vite">
-  <img src="https://img.shields.io/badge/urdf--loader-0.13-4B5563?style=flat-square&amp;labelColor=0F1216" alt="urdf-loader">
-  <img src="https://img.shields.io/badge/jszip-3.10-F7DF1E?style=flat-square&amp;labelColor=0F1216" alt="JSZip">
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/build-single--file-67C99B?style=flat-square&amp;labelColor=0F1216" alt="Single file build">
-  <img src="https://img.shields.io/badge/DeepSeek-optional-6096F8?style=flat-square&amp;labelColor=0F1216" alt="DeepSeek optional">
-  <img src="https://img.shields.io/badge/coordinate-Z--up-E5B567?style=flat-square&amp;labelColor=0F1216" alt="Z-up">
-  <img src="https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&amp;labelColor=0F1216&amp;logo=windows&amp;logoColor=white" alt="Windows">
+  <img src="https://img.shields.io/badge/build-single--file-E5B567?style=flat-square&amp;labelColor=0F1216" alt="Single file build">
 </p>
 
 <p align="center">
   <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
 </p>
 
-把 SolidWorks 导出的机器人包拖进来，先看模型和结构，再看哪里有问题。质量和关节参数可以直接改，改完把完整的 zip 导出去。
+URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览工具，主要处理 SolidWorks to URDF 导出的机器人模型包。导出包里常见的问题——网格路径对不上、质量数量级异常、limit 写反、continuous 关节带着上下限——会以错误或警告的形式列出来；同时可以查看 link/joint 结构、质量与惯性、网格引用，修改质量或关节参数后导出完整的压缩包。解析、渲染和检查都在本地完成，不需要上传模型或部署后端，DeepSeek 解释是可选功能。
+
+实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
 
 <img src="docs/images/cards.png" alt="导入、检查、编辑" width="100%" />
 
