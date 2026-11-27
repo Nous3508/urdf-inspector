@@ -75,6 +75,29 @@ npm run build
 
 构建完成后 `scripts/inline-build.mjs` 会把 JS/CSS 内联进 HTML，生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
 
+### 桌面版（Electron）
+
+仓库带了一个 Electron 壳，把 `dist` 装进 1440×900 的原生窗口；导出修改包时会走系统保存对话框。
+
+```bash
+npm ci
+npm run build
+npm run app          # 直接打开桌面窗口
+```
+
+生成安装包和便携版：
+
+```bash
+npm run app:build
+```
+
+产物在 `release/`：
+
+- `URDF Inspector Setup 0.1.0.exe`：NSIS 安装版
+- `URDF-Inspector-0.1.0-portable.exe`：免安装便携版
+
+安装包没有代码签名，Windows 首次运行可能提示 SmartScreen；选择「更多信息 → 仍要运行」即可。
+
 ## 检查项
 
 | 类型 | 内容 |
@@ -118,6 +141,8 @@ src/
 ├── styles.css
 └── main.jsx
 scripts/inline-build.mjs        构建后内联成单文件
+electron/main.cjs               Electron 桌面壳
+build/icon.ico                  应用图标
 dist/URDF_Inspector.html        自包含构建产物
 ```
 

@@ -2,6 +2,8 @@
 node_modules/
 .pnpm-store/
 
+release/
+
 # build output — the shipped single-file HTML is committed, build scratch is not
 dist/assets/
 
