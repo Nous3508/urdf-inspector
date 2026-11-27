@@ -7,13 +7,13 @@
   <img src="https://img.shields.io/badge/build-single--file-E5B567?style=flat-square&amp;labelColor=0F1216" alt="Single file build">
 </p>
 
-<p align="center">
-  <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
-</p>
-
 URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览工具，主要处理 SolidWorks to URDF 导出的机器人模型包。导出包里常见的问题——网格路径对不上、质量数量级异常、limit 写反、continuous 关节带着上下限——会以错误或警告的形式列出来；同时可以查看 link/joint 结构、质量与惯性、网格引用，修改质量或关节参数后导出完整的压缩包。解析、渲染和检查都在本地完成，不需要上传模型或部署后端，DeepSeek 解释是可选功能。
 
 实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
+</p>
 
 <img src="docs/images/cards.png" alt="导入、检查、编辑" width="100%" />
 
