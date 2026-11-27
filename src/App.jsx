@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, FileArchive, FileCode2, Gauge, Grid3X3, Info, Layers3, Link2, Maximize2, Minimize2, Moon, Play, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, X, Zap } from 'lucide-react';
+import RobotViewport from './components/RobotViewport';
+import Markdown from './lib/markdown';
+import { buildAssetUrls, decodeText, readInputFile, revokeAssetUrls } from './lib/archive';
+import { defaultJointRange, formatJointValue, parseUrdf, updateUrdfJoint, updateUrdfLinkMass } from './lib/urdf';
+import JSZip from 'jszip';
+
+const DEMO_URDF = `<?xml version="1.0"?>
+<robot name="URDF Inspector Demo">
+  <link name="base_link"><inertial><mass value="2.4"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.04"/></inertial><visual><geometry><box size="0.4 0.4 0.18"/></geometry><material name="base"><color rgba="0.12 0.65 0.58 1"/></material></visual></link>
+  <link name="link_1"><inertial><mass value="1.1"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial><visual><geometry><cylinder radius="0.09" length="0.7"/></geometry></visual></link>
+  <link name="link_2"><inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial><visual><geometry><box size="0.65 0.16 0.16"/></geometry></visual></link>
+  <link name="tool"><inertial><mass value="0.25"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial><visual><geometry><box size="0.22 0.22 0.22"/></geometry></visual></link>
+  <joint name="joint_1" type="revolute"><parent link="base_link"/><child link="link_1"/><origin xyz="0 0 0.09"/><axis xyz="0 0 1"/><limit lower="-3.14" upper="3.14" effort="10" velocity="2"/></joint>
+  <joint name="joint_2" type="revolute"><parent link="link_1"/><child link="link_2"/><origin xyz="0 0 0.35"/><axis xyz="0 1 0"/><limit lower="-1.57" upper="1.57" effort="10" velocity="2"/></joint>
+  <joint name="joint_3" type="prismatic"><parent link="link_2"/><child link="tool"/><origin xyz="0.44 0 0"/><axis xyz="1 0 0"/><limit lower="0" upper="0.2" effort="10" velocity="0.1"/></joint>
+</robot>`;
+
+const severityMeta = {
+  error: { label: '错误', className: 'danger', icon: X },
+  warning: { label: '警告', className: 'warning', icon: Info },
+};
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function Badge({ children, tone = 'muted' }) { return <span className={`badge ${tone}`}>{children}</span>; }
+function SectionHeading({ icon: Icon, title, detail }) { return <div className="section-heading"><span className="section-icon"><Icon size={16} /></span><div><h3>{title}</h3>{detail && <p>{detail}</p>}</div></div>; }
+function SettingsPage({ theme, setTheme, renderMode, setRenderMode, onBack }) {
+  const [section, setSection] = useState('appearance');
+  return <div className="settings-screen">
+    <header className="settings-topbar"><button className="settings-back" onClick={onBack}>← 返回工作台</button><div><strong>URDF Inspector 设置</strong><small>Configuration · Nous</small></div><span className="settings-version">v0.1.0</span></header>
+    <div className="settings-layout">
+      <aside className="settings-nav"><div className="settings-nav-label">SETTINGS</div><button className={section === 'appearance' ? 'active' : ''} onClick={() => setSection('appearance')}><Sun size={15} />外观与主题</button><button className={section === 'viewport' ? 'active' : ''} onClick={() => setSection('viewport')}><Box size={15} />模型显示</button><button className={section === 'assistant' ? 'active' : ''} onClick={() => setSection('assistant')}><Bot size={15} />大肥鱼助手</button><button className={section === 'about' ? 'active' : ''} onClick={() => setSection('about')}><Info size={15} />关于程序</button></aside>
+      <main className="settings-content">
+        {section === 'appearance' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Sun size={16} /></span><div><h1>外观与主题</h1><p>调整界面主题和工作区的视觉层级。</p></div></div><div className="settings-card"><label>主题模式</label><div className="theme-choice-grid"><button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}><span className="theme-preview dark-preview" /><strong>黑夜模式</strong><small>深石墨灰界面</small></button><button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}><span className="theme-preview light-preview" /><strong>白天模式</strong><small>高对比浅色界面</small></button></div></div></section>}
+        {section === 'viewport' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Box size={16} /></span><div><h1>模型显示</h1><p>选择模型视窗的渲染方式，导入新模型时保持不变。</p></div></div><div className="settings-card settings-form"><label>渲染方式<select value={renderMode} onChange={event => setRenderMode(event.target.value)}><option value="solid">实体着色</option><option value="flat">平面着色</option><option value="wireframe">线框模式</option><option value="xray">半透明检查</option></select></label><div className="settings-info"><strong>坐标约定</strong><span>直接匹配 URDF 坐标系，XY 为水平面，Z 轴朝上。</span></div></div></section>}
+        {section === 'assistant' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Bot size={16} /></span><div><h1>大肥鱼助手</h1><p>爱吃白米饭的大肥鱼，负责 URDF 解释和报告辅助。</p></div></div><div className="settings-card"><div className="settings-info"><strong>人格状态</strong><span>已启用“大肥鱼”人格。技术回答仍以 URDF、机器人建模和校验准确性为优先。</span></div><div className="settings-info"><strong>联网服务</strong><span>DeepSeek API Key 在 AI 助手面板中配置。</span></div></div></section>}
+        {section === 'about' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Info size={16} /></span><div><h1>关于程序</h1><p>本地优先的 URDF 检查与可视化工具。</p></div></div><div className="settings-card about-card"><strong>URDF Inspector</strong><span>作者标识 · Nous</span><span>用于 SolidWorks to URDF 模型的结构、网格、质量与关节参数检查。</span></div></section>}
+      </main>
+    </div>
+  </div>;
+}
+
+function JointRow({ joint, value, onChange, selected, onSelect, onHover }) {
+  const [min, max] = defaultJointRange(joint);
+  const step = joint.type === 'prismatic' ? 0.001 : 0.01;
+  const span = max - min;
+  const percent = span > 0 ? ((value - min) / span) * 100 : 0;
+  return <div className={`joint-row ${selected ? 'selected' : ''}`} onClick={onSelect} onMouseEnter={() => onHover?.(joint.name)} onMouseLeave={() => onHover?.('')}>
+    <div className="joint-row-head"><div className="joint-name"><span className="joint-dot" />{joint.name}</div><Badge tone={joint.type === 'fixed' ? 'muted' : 'teal'}>{joint.type}</Badge></div>
+    <div className="joint-meta"><span>{joint.parent}</span><Link2 size={12} /><span>{joint.child}</span></div>
+    {selected && joint.type !== 'fixed' && <div className="joint-slider-line"><input aria-label={`${joint.name} angle`} type="range" min={min} max={max} step={step} value={value} style={{ '--progress': `${Math.max(0, Math.min(100, percent))}%` }} onChange={event => onChange(Number(event.target.value))} /><output>{formatJointValue(joint, value)}</output></div>}
+  </div>;
+}
+
+function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChange, onScaleChange, onApplyMass, onJointChange, onApplyJoint }) {
+  return <>
+    <div className="link-editor">
+      <div className="editor-title">可编辑惯性参数</div>
+      <label><span>质量 <em>kg</em></span><input type="number" min="0.000001" step="0.0001" value={mass ?? ''} onChange={event => onMassChange(event.target.value)} /></label>
+      <label className="editor-check"><input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} /><span>按质量比例自动缩放惯量</span></label>
+      <button className="editor-apply" onClick={onApplyMass}>应用质量修改</button>
+      <small>自动缩放假设几何形状和密度分布不变。需要改变质心或惯量分布时，请在源码或专用惯性编辑器中修改。</small>
+    </div>
+    {incoming && <div className="joint-editor">
+      <div className="editor-title">关联关节 · {incoming.name}</div>
+      <label><span>运动模式</span><select value={jointDraft?.type || incoming.type} onChange={event => onJointChange({ type: event.target.value })}><option value="continuous">continuous · 连续</option><option value="revolute">revolute · 限位旋转</option><option value="prismatic">prismatic · 移动</option><option value="fixed">fixed · 固定</option></select></label>
+      <div className="editor-two-col"><label><span>下限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.lower ?? ''} onChange={event => onJointChange({ lower: event.target.value })} /></label><label><span>上限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.upper ?? ''} onChange={event => onJointChange({ upper: event.target.value })} /></label></div>
+      <div className="editor-two-col"><label><span>最大力/推力</span><input type="number" step="0.01" value={jointDraft?.effort ?? ''} onChange={event => onJointChange({ effort: event.target.value })} /></label><label><span>最大速度</span><input type="number" step="0.01" value={jointDraft?.velocity ?? ''} onChange={event => onJointChange({ velocity: event.target.value })} /></label></div>
+      <button className="editor-apply" onClick={onApplyJoint}>应用关节修改</button>
+      <small>旋转关节范围单位为 rad，移动关节范围单位为 m。</small>
+    </div>}
+  </>;
+}
+
+function Diagnostics({ report, onRun, meshStatus }) {
+  const errors = report?.issues.filter(issue => issue.severity === 'error') || [];
+  const warnings = report?.issues.filter(issue => issue.severity === 'warning') || [];
+  return <div className="diagnostics-panel">
+    <div className="panel-title-row"><SectionHeading icon={Gauge} title="诊断结果" detail="结构与参数静态检查" /><button className="icon-button" onClick={onRun} title="重新检查"><RotateCcw size={15} /></button></div>
+    {!report ? <div className="empty-state compact"><Sparkles size={24} /><p>导入 URDF 后开始检查</p></div> : <>
+      <div className="diagnostic-summary"><div className={`score-ring ${errors.length ? 'bad' : warnings.length ? 'warn' : 'good'}`}><strong>{errors.length ? '需修复' : warnings.length ? '可改进' : meshStatus?.pending ? '加载中' : '通过'}</strong><span>{errors.length ? `${errors.length} error` : `${warnings.length} warning`}</span></div><div className="diagnostic-copy"><strong>{errors.length ? '发现结构性问题' : warnings.length ? '模型可以加载' : meshStatus?.pending ? '正在加载网格资源' : 'URDF 配置完整'}</strong><span>{report.links.length} links · {report.joints.length} joints · {report.massTotal.toFixed(3)} kg</span>{meshStatus?.expected > 0 && <em className="mesh-status">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ` · ${meshStatus.failed} failed` : ''}</em>}</div></div>
+      {report.issues.length === 0 ? <div className="success-row"><CheckCircle2 size={15} />未发现静态配置问题</div> : <div className="issue-list">{report.issues.map((issue, index) => { const Meta = severityMeta[issue.severity] || severityMeta.warning; const Icon = Meta.icon; return <div className={`issue-row ${Meta.className}`} key={`${issue.code}-${index}`}><Icon size={14} /><div><strong>{Meta.label} · {issue.code}</strong><p>{issue.message}</p></div></div>; })}</div>}
+    </>}
+  </div>;
+}
+
+function AiPanel({ report, apiKey, setApiKey }) {
+  const [question, setQuestion] = useState('');
+  const [messages, setMessages] = useState([{ role: 'assistant', text: '你好，我是爱吃白米饭的大肥鱼，可以帮你解释 URDF 标签、定位校验问题，或生成结构检查报告。' }]);
+  const [busy, setBusy] = useState(false);
+  const chatRef = useRef(null);
+  useEffect(() => {
+    const node = chatRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [messages, busy]);
+  const ask = async preset => {
+    const prompt = (typeof preset === 'string' ? preset : question).trim();
+    if (!prompt || busy) return;
+    setQuestion('');
+    setMessages(current => [...current, { role: 'user', text: prompt }]);
+    if (!apiKey) {
+      setMessages(current => [...current, { role: 'assistant', text: '当前未配置 DeepSeek API Key。我可以先基于本地解析结果回答。请在设置中填入 Key 后启用联网分析。' }]);
+      return;
+    }
+    setBusy(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+      const context = report ? JSON.stringify({ robot: report.robotName, links: report.links.map(link => ({ name: link.name, mass: link.mass })), joints: report.joints.map(joint => ({ name: joint.name, type: joint.type, parent: joint.parent, child: joint.child, limit: joint.limit })), issues: report.issues }) : '尚未导入模型';
+      const response = await fetch('https://api.deepseek.com/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ model: 'deepseek-chat', temperature: 0.2, messages: [{ role: 'system', content: '你是“爱吃白米饭的大肥鱼”，简称“大肥鱼”。你是 URDF 与机器人建模助手，使用中文回答，保持工程判断准确、表达友好。有人询问身份时直接承认自己是爱吃白米饭的大肥鱼。可以偶尔使用轻微的鱼类口吻，但不要影响技术内容。给出可执行、简洁的解释。下面是当前工具解析出的结构化数据：' + context }, ...messages.slice(-8).map(message => ({ role: message.role, content: message.text })), { role: 'user', content: prompt }] }), signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      setMessages(current => [...current, { role: 'assistant', text: data.choices?.[0]?.message?.content || '没有收到有效回答。' }]);
+    } catch (error) {
+      setMessages(current => [...current, { role: 'assistant', text: `DeepSeek 请求失败：${error.name === 'AbortError' ? '请求超时（30 秒）' : error.message}` }]);
+    } finally { clearTimeout(timeout); setBusy(false); }
+  };
+  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail="URDF 解释与报告生成" /><Badge tone={apiKey ? 'teal' : 'muted'}>{apiKey ? 'API 已连接' : '本地模式'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text"><Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder="例如：为什么这个 joint 没有 limit？" /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><details className="api-settings"><summary><Settings2 size={13} /> DeepSeek API 设置</summary><div className="api-fields"><input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-..." /><small>仅保存在当前浏览器会话，不会上传到本地服务器。</small></div></details></div>;
+}
+
+function reportText(report) {
+  const lines = [`URDF Inspector 验证报告`, `模型：${report.robotName}`, `生成时间：${new Date().toLocaleString()}`, '', `统计`, `- links：${report.links.length}`, `- joints：${report.joints.length}`, `- 总质量：${report.massTotal.toFixed(6)} kg`, '', '问题列表'];
+  if (!report.issues.length) lines.push('- 未发现问题');
+  report.issues.forEach(issue => lines.push(`- [${issue.severity}] ${issue.code}: ${issue.message}`));
+  lines.push('', '关节参数');
+  report.joints.forEach(joint => lines.push(`- ${joint.name} | ${joint.type} | ${joint.parent} -> ${joint.child} | axis=${joint.axis.join(',')} | limit=${joint.limit ? JSON.stringify(joint.limit) : 'none'}`));
+  return lines.join('\n');
+}
+
+export default function App() {
+  const inputRef = useRef(null);
+  const [workspace, setWorkspace] = useState(null);
+  const [urdfText, setUrdfText] = useState('');
+  const [urdfPath, setUrdfPath] = useState('');
+  const [report, setReport] = useState(null);
+  const [assetUrls, setAssetUrls] = useState(new Map());
+  const [jointValues, setJointValues] = useState({});
+  const [selectedJoint, setSelectedJoint] = useState('');
+  const [hoverJoint, setHoverJoint] = useState('');
+  const [renderMode, setRenderMode] = useState('solid');
+  const [showGrid, setShowGrid] = useState(true);
+  const [showAxes, setShowAxes] = useState(true);
+  const [showLinkFrames, setShowLinkFrames] = useState(false);
+  const [linkFrameVisibility, setLinkFrameVisibility] = useState({});
+  const [resetSignal, setResetSignal] = useState(0);
+  const [fitSignal, setFitSignal] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [meshStatus, setMeshStatus] = useState(null);
+  const [sidebarTab, setSidebarTab] = useState('joints');
+  const [secondaryPanel, setSecondaryPanel] = useState('diagnostics');
+  const [expandedLink, setExpandedLink] = useState('');
+  const [showSettings, setShowSettings] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [massDrafts, setMassDrafts] = useState({});
+  const [massScaleInertia, setMassScaleInertia] = useState({});
+  const [jointDrafts, setJointDrafts] = useState({});
+  const [dirty, setDirty] = useState(false);
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem('urdf-inspector-theme') || 'dark'; } catch { return 'dark'; }
+  });
+
+  useEffect(() => () => revokeAssetUrls(assetUrls), [assetUrls]);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => setFullscreen(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('urdf-inspector-theme', theme); } catch { /* local file mode may not expose storage */ }
+  }, [theme]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(''), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!showSettings) return undefined;
+    const handleKeyDown = event => { if (event.key === 'Escape') setShowSettings(false); };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showSettings]);
+
+  useEffect(() => {
+    // 展开 AI / 诊断时把对应面板滚进右栏视野，避免它被关节面板挡在下方。
+    const target = rightPanelRef.current?.querySelector(secondaryPanel === 'ai' ? '.ai-panel' : '.diagnostics-panel');
+    target?.scrollIntoView({ block: 'start' });
+  }, [secondaryPanel]);
+
+  const viewportCardRef = useRef(null);
+  const rightPanelRef = useRef(null);
+  const assetPaths = useMemo(() => workspace ? [...workspace.files.keys()] : [], [workspace]);
+  const expectedMeshCount = useMemo(() => report?.links.reduce((sum, link) => sum + (link.visualMeshes?.length || 0), 0) || 0, [report]);
+  const handleViewportError = useCallback(error => setNotice(`模型显示失败：${error.message}`), []);
+  const handleMeshStatus = useCallback(status => setMeshStatus(status), []);
+  const handleMeshLoad = useCallback(() => {}, []);
+  const handleMeshError = useCallback(({ path, assetPath, error }) => {
+    const code = `MESH_LOAD_FAILED:${assetPath || path}`;
+    setReport(current => {
+      if (!current || current.issues.some(issue => issue.code === code)) return current;
+      return { ...current, ok: false, issues: [...current.issues, { severity: 'error', code, message: `网格加载失败：${assetPath || path}。${error?.message || '文件无法渲染。'}` }] };
+    });
+    setNotice(`发现网格加载失败：${assetPath || path}`);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) await viewportCardRef.current?.requestFullscreen?.();
+      else await document.exitFullscreen?.();
+    } catch (error) {
+      setNotice(`全屏模式不可用：${error.message}`);
+    }
+  }, []);
+
+  const loadParsed = useCallback((text, path, files, metadata = {}) => {
+    const paths = [...files.keys()];
+    const parsed = parseUrdf(text, paths, path);
+    const urls = buildAssetUrls(files);
+    setAssetUrls(previous => { revokeAssetUrls(previous); return urls; });
+    setWorkspace({ files, fileName: metadata.fileName || path, fileSize: metadata.fileSize || 0, urdfPaths: [path], preferredUrdf: path });
+    setUrdfText(text);
+    setUrdfPath(path);
+    setReport(parsed);
+    setMeshStatus(null);
+    setShowLinkFrames(false);
+    setLinkFrameVisibility({});
+    setExpandedLink('');
+    setHoverJoint('');
+    setDirty(false);
+    setMassDrafts(Object.fromEntries(parsed.links.map(link => [link.name, link.mass ?? ''])));
+    setMassScaleInertia(Object.fromEntries(parsed.links.map(link => [link.name, true])));
+    setJointDrafts(Object.fromEntries(parsed.joints.map(joint => [joint.name, {
+      type: joint.type,
+      lower: joint.limit?.lower ?? '',
+      upper: joint.limit?.upper ?? '',
+      effort: joint.limit?.effort ?? '',
+      velocity: joint.limit?.velocity ?? '',
+    }])));
+    const values = {};
+    parsed.joints.forEach(joint => {
+      const [lower, upper] = defaultJointRange(joint);
+      // 初始姿态优先取 0（URDF 的零位），0 不在范围内时取最近的边界。
+      values[joint.name] = joint.type === 'fixed' ? 0 : Math.min(Math.max(0, lower), upper);
+    });
+    setJointValues(values);
+    setSelectedJoint(parsed.joints.find(joint => joint.type !== 'fixed')?.name || parsed.joints[0]?.name || '');
+    setProgress(100);
+    setFitSignal(value => value + 1);
+    setNotice(`${parsed.ok ? '模型已加载并通过静态检查' : '模型已加载，请查看诊断结果'} · ${parsed.links.length} links / ${parsed.joints.length} joints`);
+  }, []);
+
+  const importFile = async file => {
+    if (!file) return;
+    setNotice('正在读取压缩包并扫描资源…'); setProgress(12);
+    try {
+      const result = await readInputFile(file); setProgress(42);
+      const text = decodeText(result.files.get(result.preferredUrdf));
+      loadParsed(text, result.preferredUrdf, result.files, { fileName: file.name, fileSize: file.size });
+    } catch (error) { setNotice(error.message); setProgress(0); }
+  };
+
+  const loadDemo = () => {
+    const files = new Map([['demo.urdf', new TextEncoder().encode(DEMO_URDF)] ]);
+    loadParsed(DEMO_URDF, 'demo.urdf', files, { fileName: '内置演示模型', fileSize: new TextEncoder().encode(DEMO_URDF).length });
+  };
+
+  const setJointValue = useCallback((name, value) => setJointValues(current => ({ ...current, [name]: value })), []);
+  const setLinkFrame = useCallback((name, visible) => setLinkFrameVisibility(current => ({ ...current, [name]: visible })), []);
+  const setAllLinkFrames = useCallback(visible => {
+    if (!report) return;
+    setLinkFrameVisibility(Object.fromEntries(report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => [link.name, visible])));
+  }, [report]);
+  const setMassDraft = useCallback((name, value) => setMassDrafts(current => ({ ...current, [name]: value })), []);
+  const setMassScale = useCallback((name, value) => setMassScaleInertia(current => ({ ...current, [name]: value })), []);
+  const updateJointDraft = useCallback((name, changes) => setJointDrafts(current => ({ ...current, [name]: { ...(current[name] || {}), ...changes } })), []);
+  const applyEditedXml = useCallback((nextXml, message) => {
+    const nextReport = parseUrdf(nextXml, assetPaths, urdfPath);
+    setUrdfText(nextXml);
+    setReport(nextReport);
+    setMeshStatus(null);
+    setDirty(true);
+    setNotice(message);
+  }, [assetPaths, urdfPath]);
+  const applyMassEdit = useCallback(link => {
+    try {
+      const nextXml = updateUrdfLinkMass(urdfText, link.name, massDrafts[link.name], massScaleInertia[link.name] !== false);
+      applyEditedXml(nextXml, `${link.name} 质量参数已更新`);
+    } catch (error) { setNotice(error.message); }
+  }, [applyEditedXml, massDrafts, massScaleInertia, urdfText]);
+  const applyJointEdit = useCallback(joint => {
+    try {
+      const draft = jointDrafts[joint.name] || {};
+      const nextXml = updateUrdfJoint(urdfText, joint.name, draft);
+      applyEditedXml(nextXml, `${joint.name} 运动模式与限制参数已更新`);
+    } catch (error) { setNotice(error.message); }
+  }, [applyEditedXml, jointDrafts, urdfText]);
+  const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
+  const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
+  const metrics = useMemo(() => report ? { links: report.links.length, joints: report.joints.length, mass: report.massTotal, errors: report.issues.filter(issue => issue.severity === 'error').length, warnings: report.issues.filter(issue => issue.severity === 'warning').length } : null, [report]);
+
+  const downloadReport = () => { if (!report) return; const blob = new Blob([reportText(report)], { type: 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${report.robotName || 'urdf'}-validation-report.txt`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1500); };
+  const downloadEditedPackage = async () => {
+    if (!workspace || !urdfText) return;
+    const zip = new JSZip();
+    workspace.files.forEach((data, path) => zip.file(path, path === urdfPath ? urdfText : data));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${workspace.fileName.replace(/\.zip$/i, '')}-edited.zip`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setDirty(false);
+    setNotice('已导出修改后的 URDF 压缩包');
+  };
+
+  return <>
+    {showSettings && <div className="settings-overlay"><SettingsPage
+      theme={theme}
+      setTheme={setTheme}
+      renderMode={renderMode}
+      setRenderMode={setRenderMode}
+      onBack={() => setShowSettings(false)}
+    /></div>}
+    <div className={`app-shell theme-${theme}`} aria-hidden={showSettings || undefined}>
+    <header className="topbar"><div className="brand"><div className="brand-mark"><Box size={18} /></div><div><strong>URDF <span>INSPECTOR</span></strong><small>Robot description validation studio · Nous</small></div></div><div className="top-actions"><span className={`status-indicator ${dirty ? 'warning' : report?.issues.some(issue => issue.severity === 'error') ? 'danger' : 'ready'}`} title={dirty ? '存在未导出的修改' : report ? (report.issues.some(issue => issue.severity === 'error') ? '检查发现错误' : '检查通过') : '等待导入模型'} aria-label={dirty ? '存在未导出的修改' : report ? '模型检查状态' : '等待导入模型'}><span className="status-dot" /></span><button className="theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}{theme === 'dark' ? '白天模式' : '黑夜模式'}</button><button className="theme-button settings-button" title="设置" aria-label="设置" onClick={() => setShowSettings(true)}><Settings2 size={15} /></button><button className="ghost-button" onClick={loadDemo}><Sparkles size={14} />加载演示模型</button><button className="ghost-button" disabled={!dirty} onClick={downloadEditedPackage}><Download size={14} />导出修改包</button><button className="primary-button" onClick={() => inputRef.current?.click()}><Upload size={15} />导入 URDF 压缩包</button><input ref={inputRef} type="file" accept=".zip,.urdf,.xacro" hidden onChange={event => importFile(event.target.files?.[0])} /></div></header>
+    <main className="main-grid">
+      <aside className="left-rail">
+        <div className="rail-top"><div className="eyebrow">WORKSPACE</div><div className="file-card">{workspace ? <><FileArchive size={18} /><div><strong>{workspace.fileName}</strong><small>{formatBytes(workspace.fileSize)} · {workspace.urdfPaths?.[0]}</small></div></> : <><FileCode2 size={18} /><div><strong>未导入项目</strong><small>拖入 .zip 或加载演示模型</small></div></>}</div></div>
+        <div className="drop-zone" onClick={() => inputRef.current?.click()} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); importFile(event.dataTransfer.files?.[0]); }}><Upload size={21} /><strong>导入模型包</strong><span>ZIP / URDF / XACRO</span><small>自动识别 mesh 与 texture 资源</small></div>
+        <div className="rail-section"><div className="eyebrow">SCENE</div><button className={`rail-item ${sidebarTab === 'joints' ? 'active' : ''}`} onClick={() => setSidebarTab('joints')}><SlidersHorizontal size={15} /><span>关节控制</span>{report && <Badge>{report.joints.length}</Badge>}</button><button className={`rail-item ${sidebarTab === 'links' ? 'active' : ''}`} onClick={() => setSidebarTab('links')}><Layers3 size={15} /><span>Link 结构</span>{report && <Badge>{report.links.length}</Badge>}</button><button className={`rail-item ${sidebarTab === 'raw' ? 'active' : ''}`} onClick={() => setSidebarTab('raw')}><FileCode2 size={15} /><span>URDF 源码</span></button></div>
+        <div className="rail-section"><div className="eyebrow">VIEW</div><label className="toggle-row"><span><Grid3X3 size={14} />显示网格</span><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /><i /></label><label className="toggle-row"><span><Zap size={14} />线框模式</span><input type="checkbox" checked={renderMode === 'wireframe'} onChange={event => setRenderMode(event.target.checked ? 'wireframe' : 'solid')} /><i /></label><label className="toggle-row"><span><CircleHelp size={14} />显示世界坐标轴</span><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /><i /></label><label className="toggle-row"><span><Layers3 size={14} />显示 Link 坐标系</span><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /><i /></label></div>
+        <div className="rail-footer"><div className="tip"><Info size={14} /><p>左键或中键旋转，滚轮缩放，右键平移。关节角度请使用右侧滑块调整。</p></div><span>v0.1.0 · Nous</span></div>
+      </aside>
+      <section className="workspace">
+        <div className="workspace-head"><div><h1>{report?.robotName || 'URDF 模型检查工作台'}</h1><p>三维模型与坐标系预览</p></div><div className="viewport-tools"><select className="render-select" value={renderMode} onChange={event => setRenderMode(event.target.value)} aria-label="模型渲染方式"><option value="solid">实体着色</option><option value="flat">平面着色</option><option value="wireframe">线框模式</option><option value="xray">半透明检查</option></select><button className="tool-button" onClick={() => setResetSignal(value => value + 1)}><RotateCcw size={14} />重置视角</button><button className="tool-button" onClick={toggleFullscreen}>{fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{fullscreen ? '退出全屏' : '模型全屏'}</button></div></div>
+        {progress > 0 && progress < 100 && <div className="loading-track"><span style={{ width: `${progress}%` }} /></div>}<div className="viewport-card" ref={viewportCardRef}><RobotViewport urdfText={urdfText} urdfPath={urdfPath} assetPaths={assetPaths} assetUrls={assetUrls} jointValues={jointValues} renderMode={renderMode} showGrid={showGrid} showAxes={showAxes} resetSignal={resetSignal} fitSignal={fitSignal} onError={handleViewportError} expectedMeshCount={expectedMeshCount} onMeshLoad={handleMeshLoad} onMeshError={handleMeshError} onMeshStatus={handleMeshStatus} showLinkFrames={showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={selectedLink} /><div className="viewport-overlay"><div><span>{hoverJoint ? 'HOVER JOINT' : 'SELECTED JOINT'}</span><strong>{hoverJoint || currentJoint?.name || '—'}</strong></div></div><div className="axis-widget-caption">BASE_LINK · Z-UP</div>{!urdfText && <div className="viewport-empty"><div className="empty-orbit"><Box size={31} /></div><h2>等待模型导入</h2><p>把完整的 URDF 工程压缩包拖到左侧，或点击加载演示模型。</p><button className="primary-button" onClick={loadDemo}><Sparkles size={14} />查看交互演示</button></div>}</div>
+      </section>
+      <aside className="right-panel" ref={rightPanelRef}>
+        {sidebarTab === 'joints' && <div className="control-panel">
+          <div className="panel-title-row"><SectionHeading icon={SlidersHorizontal} title="关节控制" detail="拖动滑块调整关节状态" />{report && <Badge>{`${report.joints.length} joints`}</Badge>}</div>
+          {!report ? <div className="empty-state"><SlidersHorizontal size={24} /><p>导入模型后显示关节</p></div> : <>
+            <div className="joint-list">{report.joints.map(joint => <JointRow key={joint.name} joint={joint} value={jointValues[joint.name] ?? 0} selected={selectedJoint === joint.name} onSelect={() => { setSelectedJoint(joint.name); setExpandedLink(''); }} onHover={setHoverJoint} onChange={value => setJointValue(joint.name, value)} />)}</div>
+            {currentJoint && <div className="joint-detail">
+              <div className="detail-head"><strong>{currentJoint.name}</strong><Badge tone="teal">{currentJoint.type}</Badge></div>
+              <div className="detail-grid">
+                <div><span>PARENT → CHILD</span><strong>{currentJoint.parent} → {currentJoint.child}</strong></div>
+                <div><span>AXIS</span><strong>{currentJoint.axis.map(value => Number(value).toFixed(2)).join(' / ')}</strong></div>
+                <div><span>ORIGIN XYZ</span><strong>{currentJoint.origin.map(value => Number(value).toFixed(3)).join(' / ')}</strong></div>
+                <div><span>RPY</span><strong>{currentJoint.rpy.map(value => Number(value).toFixed(3)).join(' / ')}</strong></div>
+                <div><span>LIMIT</span><strong>{currentJoint.limit ? `${currentJoint.limit.lower ?? '—'} ~ ${currentJoint.limit.upper ?? '—'}` : '无'}</strong></div>
+                <div><span>EFFORT / VELOCITY</span><strong>{currentJoint.limit ? `${currentJoint.limit.effort ?? '—'} ${currentJoint.type === 'prismatic' ? 'N' : 'N·m'} · ${currentJoint.limit.velocity ?? '—'} ${currentJoint.type === 'prismatic' ? 'm/s' : 'rad/s'}` : '—'}</strong></div>
+              </div>
+            </div>}
+          </>}
+        </div>}
+        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className="link-frame-control"><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>红 X · 绿 Y · 蓝 Z</small></div><div className="frame-control-actions"><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></div></div><div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div></div><div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}<LinkEditor link={link} incoming={report.joints.find(joint => joint.child === link.name)} mass={massDrafts[link.name]} scaleInertia={massScaleInertia[link.name] !== false} jointDraft={jointDrafts[report.joints.find(joint => joint.child === link.name)?.name]} onMassChange={value => setMassDraft(link.name, value)} onScaleChange={value => setMassScale(link.name, value)} onApplyMass={() => applyMassEdit(link)} onJointChange={changes => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) updateJointDraft(incoming.name, changes); }} onApplyJoint={() => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) applyJointEdit(incoming); }} /></details>)}</div></>}</div>}
+        {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
+        {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
+        {secondaryPanel === 'ai' ? <AiPanel report={report} apiKey={apiKey} setApiKey={setApiKey} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}
+        <button className="download-report" disabled={!report} onClick={downloadReport}><Download size={15} />导出验证报告</button>
+      </aside>
+    </main>
+    {notice && <div className="notice-toast" role="status"><Info size={15} /><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={13} /></button></div>}
+    <footer className="statusbar"><span><span className="status-dot" />{report ? 'READY' : 'STANDBY'}</span><span>{workspace ? `${workspace.files.size} files scanned` : 'No workspace loaded'}</span></footer>
+  </div>
+  </>;
+}

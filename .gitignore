@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output — the shipped single-file HTML is committed, build scratch is not
+dist/assets/
+
+# local test harness: CDP scripts, screenshots, sample zips
+.tmp-cdp/
+.tmp-*/
+
+# internal notes / conversation context
+*.tmp
+.notes/
+
+# editor and OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# secrets
+.env
+.env.*
+# internal conversation context
+URDF_Inspector_GPT项目历史上下文.md

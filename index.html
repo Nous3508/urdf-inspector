@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071014" />
+    <title>URDF Inspector</title>
+    <style>
+      .boot-hint {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 10px;
+        max-width: 620px;
+        margin: 0 auto;
+        padding: 0 28px;
+        color: #e0e3e5;
+        background: #101012;
+        font-family: Manrope, "Segoe UI", system-ui, sans-serif;
+        line-height: 1.7;
+      }
+      .boot-hint strong { font-size: 22px; letter-spacing: .08em; }
+      .boot-hint p { margin: 0; color: #a1a1aa; font-size: 14px; }
+      .boot-hint code { color: #8fb6ff; background: #1e1e22; border: 1px solid #333338; border-radius: 5px; padding: 1px 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot-hint">
+        <strong>URDF INSPECTOR</strong>
+        <p>这是源码入口，需要通过 Vite 启动：在项目目录执行 <code>npm install</code>，然后执行 <code>npm run dev</code>。</p>
+        <p>如果想直接双击打开，请使用构建产物 <code>dist/URDF_Inspector.html</code>（执行 <code>npm run build</code> 生成）。</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
