@@ -25,7 +25,7 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 - 静态检查结构、关节、质量、惯性、几何和网格引用；网格加载失败也会写回诊断
 - 编辑 link 质量（可按比例缩放惯量），编辑关节模式、上下限、effort、velocity
 - 导出修改后的完整 zip，保留原来的 `meshes/`、`launch/`、`package.xml`
-- 可选接入 DeepSeek 做解释和检查报告；没填 Key 时用本地模式回答
+- 可选接入 DeepSeek 做解释、检查报告和关节类型复核；没填 Key 时给本地证据清单
 - 深色/浅色主题，独立设置页；返回工作台不会丢模型和视角
 
 没有现成模型时，可以点顶部的「加载演示模型」看看。
@@ -73,10 +73,10 @@ npm run build
 
 | 类型 | 内容 |
 | --- | --- |
-| 结构 | 根元素、重复 link/joint、父子 link 是否存在、自环、多父节点、根 link 数量 |
-| 关节 | 类型、axis 是否为零、limit 是否缺失/顺序/数值、continuous 误用上下限、effort/velocity |
-| 质量惯性 | 质量缺失或非正、惯量主对角非法 |
-| 几何资源 | inertial/visual/collision 缺失、geometry 类型、mesh 格式、mesh 文件、加载失败 |
+| 结构 | 根元素、重复 link/joint、父子 link 是否存在、自环、多父节点、根 link 数量、显式环检测 |
+| 关节 | 类型（含缺失 type）、axis 是否为零、limit 是否缺失/顺序/数值、continuous 误用上下限、effort/velocity 是否存在且大于 0、fixed 残留 axis/limit/dynamics 的提示 |
+| 质量惯性 | 质量缺失或非正、惯量主对角非法、惯性矩阵正定性、主惯量三角不等式 |
+| 几何资源 | inertial/visual/collision 缺失、多个 visual 的 geometry 类型/格式、mesh 文件存在性与加载失败；模型含 collision 时提示缺失 collision 的 link |
 | 其他 | xacro 未展开、origin 的 xyz/rpy 非法、0 个 link |
 
 问题分错误和警告两级，显示在右侧。网格加载失败也会作为错误追加到诊断里。
@@ -96,6 +96,8 @@ npm run build
 - 不渲染 collision 几何体，只检查。
 - 一个压缩包只加载一个 URDF，优先 `urdf/` 目录。
 - AI 回复的 Markdown 只支持常用语法，表格会按普通文本显示。
+- 如果 fixed 关节既没有 axis，也没有 limit/dynamics，它在 URDF 里和正常 fixed 完全一致，工具无法仅凭文件判断“本来该不该动”。可以用 AI 面板的「复核关节类型」结合命名、几何和运动链给出置信度建议，但仍需在 CAD 里确认。
+- AI 复核是概率性建议，不是结论；它会明确区分高/中/低置信度和无法判断的情况。
 - 没有后端，DeepSeek Key 只存在当前页面内存里，刷新即失效。
 
 ## 目录

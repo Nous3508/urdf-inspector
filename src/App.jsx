@@ -90,6 +90,80 @@ function Diagnostics({ report, onRun, meshStatus }) {
   </div>;
 }
 
+function jointEvidence(report) {
+  if (!report) return [];
+  const links = new Map(report.links.map(link => [link.name, link]));
+  return report.joints.map(joint => {
+    const child = links.get(joint.child);
+    return {
+      name: joint.name,
+      type: joint.type,
+      parent: joint.parent,
+      child: joint.child,
+      axis: joint.axis.map(value => Number(value).toFixed(2)).join(', '),
+      axisElement: Boolean(joint.raw?.querySelector?.(':scope > axis')),
+      limit: joint.limit
+        ? `lower=${joint.limit.lower ?? '—'} upper=${joint.limit.upper ?? '—'} effort=${joint.limit.effort ?? '—'} velocity=${joint.limit.velocity ?? '—'}`
+        : 'none',
+      dynamics: Boolean(joint.dynamics),
+      childMass: child?.mass ?? null,
+      childGeometry: child?.visualGeometryDetail || child?.visualGeometryType || '无几何',
+      childJointCount: report.joints.filter(other => other.parent === joint.child).length,
+      childHasCollision: Boolean(child?.collision),
+    };
+  });
+}
+
+function buildJointReviewPrompt(report) {
+  if (!report) return '';
+  const rows = jointEvidence(report).map(item => {
+    const flags = [];
+    if (item.axisElement) flags.push('axis 元素存在');
+    if (item.dynamics) flags.push('dynamics 存在');
+    return `- ${item.name} | type=${item.type} | ${item.parent} → ${item.child} | axis=${item.axis}${flags.length ? ` | ${flags.join('，')}` : ''} | ${item.limit} | child mass=${item.childMass ?? '—'} | child geometry=${item.childGeometry} | child 下接关节=${item.childJointCount} | child collision=${item.childHasCollision ? '有' : '无'}`;
+  });
+  const issues = report.issues.slice(0, 12).map(issue => `- ${issue.code}: ${issue.message}`).join('\n');
+  return [
+    '请复核以下 URDF 的关节 type 是否可能配错，重点找“本该运动却被配成 fixed”的关节。',
+    '你只能根据 URDF 证据推断，无法知道 CAD 里的真实装配意图。请分高/中/低置信度，写出依据；没有证据就明确说不确定。',
+    '特别关注：关节名称、child 的几何形状（圆柱/轮子等）、axis、limit、child 下面是否还接着运动关节、fixed 关节是否残留 axis/limit/dynamics。',
+    '',
+    `机器人：${report.robotName}`,
+    '关节清单：',
+    ...rows,
+    '',
+    issues ? `静态检查已有结果：\n${issues}` : '静态检查没有发现问题。',
+    '',
+    '请输出：',
+    '1. 可疑关节列表：名称 / 当前 type / 建议 type / 置信度 / 依据',
+    '2. 无法仅凭 URDF 判断的 fixed 关节',
+    '3. 建议人工在 CAD 里核对的具体项',
+  ].join('\n');
+}
+
+function buildJointReviewLocal(report) {
+  if (!report) return '还没有导入模型。';
+  const fixed = report.joints.filter(joint => joint.type === 'fixed');
+  if (!fixed.length) return '当前模型没有 fixed 关节，本地没有可复核的对象。';
+  const links = new Map(report.links.map(link => [link.name, link]));
+  const lines = fixed.map(joint => {
+    const child = links.get(joint.child);
+    const signals = [];
+    if (joint.raw?.querySelector?.(':scope > axis')) signals.push('axis');
+    if (joint.limit) signals.push('limit');
+    if (joint.dynamics) signals.push('dynamics');
+    const shape = child?.visualGeometryDetail || child?.visualGeometryType || '无几何';
+    if (signals.length) return `- ${joint.name}（${joint.parent} → ${joint.child}）带有 ${signals.join('/')}，子 link 几何为 ${shape}：疑似本应可动，建议优先核对。`;
+    return `- ${joint.name}（${joint.parent} → ${joint.child}）没有任何 axis/limit/dynamics，子 link 几何为 ${shape}：在 URDF 里与正常 fixed 无法区分，需要看 CAD 装配意图。`;
+  });
+  return [
+    '未配置 DeepSeek API Key，先给出本地能看到的证据：',
+    ...lines,
+    '',
+    '如果要让大肥鱼结合关节名、几何形状和整条运动链做 AI 复核，请填入 Key 后再次点击「复核关节类型」。',
+  ].join('\n');
+}
+
 function AiPanel({ report, apiKey, setApiKey }) {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([{ role: 'assistant', text: '你好，我是爱吃白米饭的大肥鱼，可以帮你解释 URDF 标签、定位校验问题，或生成结构检查报告。' }]);
@@ -99,13 +173,13 @@ function AiPanel({ report, apiKey, setApiKey }) {
     const node = chatRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, busy]);
-  const ask = async preset => {
+  const ask = async (preset, localReply) => {
     const prompt = (typeof preset === 'string' ? preset : question).trim();
     if (!prompt || busy) return;
     setQuestion('');
     setMessages(current => [...current, { role: 'user', text: prompt }]);
     if (!apiKey) {
-      setMessages(current => [...current, { role: 'assistant', text: '当前未配置 DeepSeek API Key。我可以先基于本地解析结果回答。请在设置中填入 Key 后启用联网分析。' }]);
+      setMessages(current => [...current, { role: 'assistant', text: localReply || '当前未配置 DeepSeek API Key。我可以先基于本地解析结果回答。请在设置中填入 Key 后启用联网分析。' }]);
       return;
     }
     setBusy(true);
@@ -121,7 +195,7 @@ function AiPanel({ report, apiKey, setApiKey }) {
       setMessages(current => [...current, { role: 'assistant', text: `DeepSeek 请求失败：${error.name === 'AbortError' ? '请求超时（30 秒）' : error.message}` }]);
     } finally { clearTimeout(timeout); setBusy(false); }
   };
-  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail="URDF 解释与报告生成" /><Badge tone={apiKey ? 'teal' : 'muted'}>{apiKey ? 'API 已连接' : '本地模式'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text"><Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder="例如：为什么这个 joint 没有 limit？" /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><details className="api-settings"><summary><Settings2 size={13} /> DeepSeek API 设置</summary><div className="api-fields"><input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-..." /><small>仅保存在当前浏览器会话，不会上传到本地服务器。</small></div></details></div>;
+  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail="URDF 解释与报告生成" /><Badge tone={apiKey ? 'teal' : 'muted'}>{apiKey ? 'API 已连接' : '本地模式'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text"><Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report))} disabled={!report}><Bot size={12} />复核关节类型</button></div><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder="例如：为什么这个 joint 没有 limit？" /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><details className="api-settings"><summary><Settings2 size={13} /> DeepSeek API 设置</summary><div className="api-fields"><input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-..." /><small>仅保存在当前浏览器会话，不会上传到本地服务器。</small></div></details></div>;
 }
 
 function reportText(report) {

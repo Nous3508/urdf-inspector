@@ -15,6 +15,7 @@
 .statusbar { min-height: 29px; justify-content: space-between; gap: 20px; padding: 0 17px; border-top: 1px solid var(--line); color: #607b7f; font-family: 'DM Mono', monospace; font-size: 8px; letter-spacing: .03em; } .statusbar span { display: flex; align-items: center; gap: 6px; } @media (max-width: 1250px) { body { min-width: 960px; } .main-grid { grid-template-columns: 205px minmax(400px, 1fr) 315px; } .topbar { padding: 0 18px; } .ghost-button { display: none; } }
 .loading-track { height: 2px; margin: -4px 0 -3px; overflow: hidden; border-radius: 2px; background: #1a3539; }
 .loading-track span { display: block; height: 100%; background: linear-gradient(90deg, #3f6fbf, #9bbcf8); box-shadow: 0 0 10px rgba(96,150,248,.8); transition: width .3s ease; }
+.ai-quick-row { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; }
 .ai-quick { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; border: 0; border-radius: 5px; padding: 5px 7px; color: #9bbcf8; background: rgba(96,150,248,.08); font-size: 9px; }
 .ai-quick:disabled { opacity: .35; cursor: not-allowed; }
 .viewport-card:fullscreen { width: 100vw; height: 100vh; min-height: 100vh; border: 0; border-radius: 0; background: #071014; }

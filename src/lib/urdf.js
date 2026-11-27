@@ -35,6 +35,26 @@ function parseVectorStrict(value) {
   return numbers.every(Number.isFinite) ? numbers : null;
 }
 
+/**
+ * 对称 3x3 惯性矩阵的三个特征值（升序）。
+ * 用解析解，避免为了一个检查引入数值库。
+ */
+function inertiaEigenvalues(ixx, ixy, ixz, iyy, iyz, izz) {
+  const q = (ixx + iyy + izz) / 3;
+  const b00 = ixx - q;
+  const b11 = iyy - q;
+  const b22 = izz - q;
+  const p = Math.sqrt((b00 * b00 + b11 * b11 + b22 * b22 + 2 * (ixy * ixy + ixz * ixz + iyz * iyz)) / 6);
+  if (!Number.isFinite(p) || p < 1e-12) return [q, q, q];
+  const detB = b00 * (b11 * b22 - iyz * iyz) - ixy * (ixy * b22 - iyz * ixz) + ixz * (ixy * iyz - b11 * ixz);
+  const r = Math.max(-1, Math.min(1, detB / (2 * p * p * p)));
+  const phi = Math.acos(r) / 3;
+  const first = q + 2 * p * Math.cos(phi);
+  const third = q + 2 * p * Math.cos(phi + (2 * Math.PI) / 3);
+  const second = 3 * q - first - third;
+  return [first, second, third].sort((a, b) => a - b);
+}
+
 function attrs(element) {
   if (!element) return {};
   return Object.fromEntries([...element.attributes].map(attribute => [attribute.name, attribute.value]));
@@ -68,8 +88,18 @@ export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
   if (usesXacro) issues.push({ severity: 'warning', code: 'XACRO_UNEXPANDED', message: '文件包含 xacro 宏或 include，当前查看器不会展开 xacro；请先执行 xacro 生成 .urdf 后再导入。' });
   const links = [...robot.children].filter(node => node.tagName.toLowerCase() === 'link').map(link => {
     const inertial = element(link, 'inertial');
-    const visual = element(link, 'visual');
+    const visualNodes = [...link.querySelectorAll(':scope > visual')];
+    const visual = visualNodes[0] || null;
     const collision = element(link, 'collision');
+    const visuals = visualNodes.map(node => {
+      const geometry = element(node, 'geometry');
+      const shape = element(geometry, '*');
+      return {
+        hasGeometry: Boolean(geometry),
+        type: shape?.tagName?.toLowerCase() || null,
+        filename: shape?.getAttribute('filename') || null,
+      };
+    });
     const visualGeometry = element(element(visual, 'geometry'), '*');
     const visualGeometryTag = visualGeometry?.tagName?.toLowerCase() || null;
     const visualGeometryDetail = visualGeometryTag === 'box'
@@ -99,6 +129,7 @@ export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
       inertialOrigin: parseVector(originElement?.getAttribute('xyz')),
       inertia,
       visual: Boolean(visual),
+      visuals,
       collision: Boolean(collision),
       meshes,
       visualMeshes,
@@ -138,19 +169,31 @@ export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
     jointNames.add(joint.name);
     if (!linkNames.has(joint.parent)) issues.push({ severity: 'error', code: 'MISSING_PARENT', message: `关节 ${joint.name} 的 parent link 不存在：${joint.parent}` });
     if (!linkNames.has(joint.child)) issues.push({ severity: 'error', code: 'MISSING_CHILD', message: `关节 ${joint.name} 的 child link 不存在：${joint.child}` });
-    if (!['fixed', 'revolute', 'continuous', 'prismatic', 'floating', 'planar'].includes(joint.type)) issues.push({ severity: 'error', code: 'JOINT_TYPE', message: `关节 ${joint.name} 使用了未知类型：${joint.type}` });
+    if (!joint.type) issues.push({ severity: 'error', code: 'JOINT_TYPE', message: `关节 ${joint.name} 缺少 type 属性。` });
+    else if (!['fixed', 'revolute', 'continuous', 'prismatic', 'floating', 'planar'].includes(joint.type)) issues.push({ severity: 'error', code: 'JOINT_TYPE', message: `关节 ${joint.name} 使用了未知类型：${joint.type}` });
     if (['revolute', 'continuous', 'prismatic'].includes(joint.type) && !joint.axis.some(value => Math.abs(value) > 1e-12)) issues.push({ severity: 'error', code: 'AXIS_ZERO', message: `关节 ${joint.name} 的 axis 不能为零向量。` });
-    if (['revolute', 'prismatic'].includes(joint.type) && !joint.limit) issues.push({ severity: 'warning', code: 'LIMIT_MISSING', message: `关节 ${joint.name} 缺少 limit 配置。` });
+    if (['revolute', 'prismatic', 'continuous'].includes(joint.type) && !joint.limit) issues.push({ severity: 'warning', code: 'LIMIT_MISSING', message: `关节 ${joint.name} 缺少 limit 配置。` });
     if (joint.limit) {
       const lower = parseNumber(joint.limit.lower);
       const upper = parseNumber(joint.limit.upper);
       if (joint.type !== 'continuous' && (lower === null || upper === null)) issues.push({ severity: 'warning', code: 'LIMIT_VALUE', message: `关节 ${joint.name} 的 lower/upper 不是有效数字。` });
       if (lower !== null && upper !== null && lower > upper) issues.push({ severity: 'error', code: 'LIMIT_ORDER', message: `关节 ${joint.name} 的 lower 大于 upper。` });
+      if (joint.type === 'continuous' && (joint.limit.lower !== undefined || joint.limit.upper !== undefined)) issues.push({ severity: 'warning', code: 'CONTINUOUS_LIMIT', message: `连续关节 ${joint.name} 设置了 lower/upper，这两个参数对连续关节不生效。` });
+      if (['revolute', 'prismatic', 'continuous'].includes(joint.type)) {
+        const effort = parseNumber(joint.limit.effort);
+        if (effort === null) issues.push({ severity: 'warning', code: 'EFFORT_MISSING', message: `关节 ${joint.name} 缺少有效的 effort（最大力/扭矩）。` });
+        else if (effort <= 0) issues.push({ severity: 'warning', code: 'EFFORT_INVALID', message: `关节 ${joint.name} 的 effort 必须大于 0。` });
+        const velocity = parseNumber(joint.limit.velocity);
+        if (velocity === null) issues.push({ severity: 'warning', code: 'VELOCITY_MISSING', message: `关节 ${joint.name} 缺少有效的 velocity（最大速度）。` });
+        else if (velocity <= 0) issues.push({ severity: 'warning', code: 'VELOCITY_INVALID', message: `关节 ${joint.name} 的 velocity 必须大于 0。` });
+      }
     }
-    if (joint.type === 'continuous' && joint.limit && (joint.limit.lower !== undefined || joint.limit.upper !== undefined)) issues.push({ severity: 'warning', code: 'CONTINUOUS_LIMIT', message: `连续关节 ${joint.name} 设置了 lower/upper，这两个参数对连续关节不生效。` });
-    if (['revolute', 'prismatic'].includes(joint.type) && joint.limit) {
-      if (parseNumber(joint.limit.effort) === null) issues.push({ severity: 'warning', code: 'EFFORT_MISSING', message: `关节 ${joint.name} 缺少有效的 effort（最大力/扭矩）。` });
-      if (parseNumber(joint.limit.velocity) === null) issues.push({ severity: 'warning', code: 'VELOCITY_MISSING', message: `关节 ${joint.name} 缺少有效的 velocity（最大速度）。` });
+    if (joint.type === 'fixed') {
+      const motionSignals = [];
+      if (element(joint.raw, 'axis')) motionSignals.push('axis');
+      if (joint.limit) motionSignals.push('limit');
+      if (joint.dynamics) motionSignals.push('dynamics');
+      if (motionSignals.length) issues.push({ severity: 'warning', code: 'FIXED_MOTION_CONFIG', message: `fixed 关节 ${joint.name} 带有 ${motionSignals.join('/')}，这些配置对 fixed 不生效；如果该 link 需要运动，type 可能应为 revolute、continuous 或 prismatic。` });
     }
     const originNode = element(joint.raw, 'origin');
     const originXyzRaw = originNode?.getAttribute('xyz');
@@ -159,6 +202,43 @@ export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
     if (originRpyRaw !== null && originRpyRaw !== undefined && !parseVectorStrict(originRpyRaw)) issues.push({ severity: 'warning', code: 'ORIGIN_RPY', message: `关节 ${joint.name} 的 origin rpy 无法解析：${originRpyRaw}` });
     if (joint.parent && joint.parent === joint.child) issues.push({ severity: 'error', code: 'JOINT_SELF', message: `关节 ${joint.name} 的 parent 与 child 是同一个 link。` });
   }
+
+  // 显式环检测：URDF 的 joint 组成有向图，正常应是一棵树。
+  const adjacency = new Map();
+  for (const joint of joints) {
+    if (!joint.parent || !joint.child || joint.parent === joint.child) continue;
+    if (!linkNames.has(joint.parent) || !linkNames.has(joint.child)) continue;
+    if (!adjacency.has(joint.parent)) adjacency.set(joint.parent, []);
+    adjacency.get(joint.parent).push(joint.child);
+  }
+  const visitState = new Map();
+  const path = [];
+  const cycles = new Map();
+  const canonicalCycle = nodes => {
+    const rotations = nodes.map((_, index) => [...nodes.slice(index), ...nodes.slice(0, index)].join('>'));
+    rotations.sort();
+    return rotations[0];
+  };
+  const visit = name => {
+    visitState.set(name, 'visiting');
+    path.push(name);
+    for (const next of adjacency.get(name) || []) {
+      if (visitState.get(next) === 'visiting') {
+        const start = path.indexOf(next);
+        if (start !== -1) {
+          const nodes = path.slice(start);
+          const key = canonicalCycle(nodes);
+          if (!cycles.has(key)) cycles.set(key, [...nodes, next]);
+        }
+      } else if (!visitState.get(next)) {
+        visit(next);
+      }
+    }
+    path.pop();
+    visitState.set(name, 'done');
+  };
+  for (const link of links) if (!visitState.get(link.name)) visit(link.name);
+  for (const cycle of cycles.values()) issues.push({ severity: 'error', code: 'JOINT_CYCLE', message: `运动树存在环：${cycle.join(' → ')}` });
 
   const childUsage = new Map();
   for (const joint of joints) if (joint.child) childUsage.set(joint.child, (childUsage.get(joint.child) || 0) + 1);
@@ -170,26 +250,60 @@ export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
   const roots = links.filter(link => !childLinks.has(link.name));
   if (roots.length !== 1) issues.push({ severity: 'warning', code: 'ROOT_COUNT', message: `模型识别到 ${roots.length} 个根 link，通常应为 1 个。` });
 
+  const hasAnyCollision = links.some(link => link.collision);
+
   for (const link of links) {
     if (!link.inertial) issues.push({ severity: 'warning', code: 'INERTIAL_MISSING', message: `link ${link.name} 缺少 inertial 参数。` });
     if (link.inertial && (link.mass === null || link.mass <= 0)) issues.push({ severity: 'error', code: 'MASS_INVALID', message: `link ${link.name} 的质量必须是大于 0 的数值。` });
     if (!link.visual) issues.push({ severity: 'warning', code: 'VISUAL_MISSING', message: `link ${link.name} 没有 visual 几何体，三维模型中不会显示该 link。` });
     if (link.visual) {
-      const geometryType = link.visualGeometryType;
-      if (!geometryType) issues.push({ severity: 'error', code: 'GEOMETRY_MISSING', message: `link ${link.name} 的 visual 缺少 geometry。` });
-      if (geometryType) {
-        if (geometryType === 'mesh') {
-          const filename = link.visualGeometryFilename || '';
-          const extension = filename.split('?')[0].split('.').pop()?.toLowerCase();
-          if (!['stl', 'dae', 'obj', 'glb', 'gltf'].includes(extension)) issues.push({ severity: 'error', code: 'MESH_FORMAT', message: `link ${link.name} 使用了当前查看器不支持的网格格式：${extension || 'unknown'}。` });
-        } else if (!['box', 'cylinder', 'sphere', 'mesh'].includes(geometryType)) {
-          issues.push({ severity: 'error', code: 'GEOMETRY_TYPE', message: `link ${link.name} 使用了未知 geometry 类型：${geometryType || 'unknown'}。` });
+      const multiple = link.visuals.length > 1;
+      link.visuals.forEach((visualInfo, index) => {
+        const suffix = multiple ? `（第 ${index + 1} 个 visual）` : '';
+        if (!visualInfo.hasGeometry || !visualInfo.type) {
+          issues.push({ severity: 'error', code: 'GEOMETRY_MISSING', message: `link ${link.name} 的 visual 缺少 geometry${suffix}。` });
+          return;
         }
-      }
+        if (visualInfo.type === 'mesh') {
+          const filename = visualInfo.filename || '';
+          const extension = filename.split('?')[0].split('.').pop()?.toLowerCase();
+          if (!MESH_EXTENSIONS.includes(extension)) issues.push({ severity: 'error', code: 'MESH_FORMAT', message: `link ${link.name} 使用了当前查看器不支持的网格格式：${extension || 'unknown'}${suffix}。` });
+        } else if (!['box', 'cylinder', 'sphere'].includes(visualInfo.type)) {
+          issues.push({ severity: 'error', code: 'GEOMETRY_TYPE', message: `link ${link.name} 使用了未知 geometry 类型：${visualInfo.type || 'unknown'}${suffix}。` });
+        }
+      });
+      if (hasAnyCollision && !link.collision) issues.push({ severity: 'warning', code: 'COLLISION_MISSING', message: `link ${link.name} 有 visual 但没有 collision，物理仿真时可能缺少碰撞体。` });
     }
     if (link.inertia) {
-      for (const key of ['ixx', 'iyy', 'izz']) {
-        if (parseNumber(link.inertia[key]) === null || parseNumber(link.inertia[key]) < 0) issues.push({ severity: 'error', code: 'INERTIA_INVALID', message: `link ${link.name} 的 ${key} 惯量无效。` });
+      const inertiaKeys = ['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'];
+      const diagonalKeys = ['ixx', 'iyy', 'izz'];
+      let inertiaNumeric = true;
+      for (const key of inertiaKeys) {
+        const raw = link.inertia[key];
+        if (raw === undefined) {
+          if (diagonalKeys.includes(key)) {
+            issues.push({ severity: 'error', code: 'INERTIA_INVALID', message: `link ${link.name} 的 ${key} 惯量无效。` });
+            inertiaNumeric = false;
+          }
+          continue;
+        }
+        const value = parseNumber(raw);
+        if (value === null || (diagonalKeys.includes(key) && value < 0)) {
+          issues.push({ severity: 'error', code: 'INERTIA_INVALID', message: `link ${link.name} 的 ${key} 惯量无效。` });
+          inertiaNumeric = false;
+        }
+      }
+      if (inertiaNumeric) {
+        const [ixx, ixy, ixz, iyy, iyz, izz] = inertiaKeys.map(key => parseNumber(link.inertia[key], 0));
+        const eigenvalues = inertiaEigenvalues(ixx, ixy, ixz, iyy, iyz, izz);
+        const scale = Math.max(...eigenvalues.map(value => Math.abs(value)), 1e-12);
+        const tolerance = scale * 1e-6;
+        const formatted = eigenvalues.map(value => Number(value.toFixed(6)));
+        if (eigenvalues[0] < -tolerance) {
+          issues.push({ severity: 'error', code: 'INERTIA_NOT_POSITIVE', message: `link ${link.name} 的惯性矩阵不是正定矩阵（特征值 ${formatted.join(' / ')}）。` });
+        } else if (eigenvalues[2] > eigenvalues[1] + eigenvalues[0] + tolerance) {
+          issues.push({ severity: 'error', code: 'INERTIA_TRIANGLE', message: `link ${link.name} 的主惯量不满足三角不等式（${formatted.join(' / ')}）。` });
+        }
       }
     }
   }
