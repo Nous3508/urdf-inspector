@@ -9,9 +9,9 @@ import JSZip from 'jszip';
 const DEMO_URDF = `<?xml version="1.0"?>
 <robot name="URDF Inspector Demo">
   <link name="base_link"><inertial><mass value="2.4"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.04"/></inertial><visual><geometry><box size="0.4 0.4 0.18"/></geometry><material name="base"><color rgba="0.12 0.65 0.58 1"/></material></visual></link>
-  <link name="link_1"><inertial><mass value="1.1"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial><visual><geometry><cylinder radius="0.09" length="0.7"/></geometry></visual></link>
-  <link name="link_2"><inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial><visual><geometry><box size="0.65 0.16 0.16"/></geometry></visual></link>
-  <link name="tool"><inertial><mass value="0.25"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial><visual><geometry><box size="0.22 0.22 0.22"/></geometry></visual></link>
+  <link name="link_1"><inertial><mass value="1.1"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial><visual><geometry><cylinder radius="0.09" length="0.7"/></geometry><material name="steel"><color rgba="0.45 0.63 0.86 1"/></material></visual></link>
+  <link name="link_2"><inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial><visual><geometry><box size="0.65 0.16 0.16"/></geometry><material name="arm"><color rgba="0.80 0.82 0.85 1"/></material></visual></link>
+  <link name="tool"><inertial><mass value="0.25"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial><visual><geometry><box size="0.22 0.22 0.22"/></geometry><material name="tool"><color rgba="0.93 0.68 0.28 1"/></material></visual></link>
   <joint name="joint_1" type="revolute"><parent link="base_link"/><child link="link_1"/><origin xyz="0 0 0.09"/><axis xyz="0 0 1"/><limit lower="-3.14" upper="3.14" effort="10" velocity="2"/></joint>
   <joint name="joint_2" type="revolute"><parent link="link_1"/><child link="link_2"/><origin xyz="0 0 0.35"/><axis xyz="0 1 0"/><limit lower="-1.57" upper="1.57" effort="10" velocity="2"/></joint>
   <joint name="joint_3" type="prismatic"><parent link="link_2"/><child link="tool"/><origin xyz="0.44 0 0"/><axis xyz="1 0 0"/><limit lower="0" upper="0.2" effort="10" velocity="0.1"/></joint>

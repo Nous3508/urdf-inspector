@@ -16,6 +16,43 @@ function rewriteAssetReferences(xml, urdfPath, assetPaths) {
   });
 }
 
+/**
+ * 网格加载前把非法的 origin/axis 归零。
+ * urdf-loader 遇到 "0 0" 这类残缺向量会算出 NaN 变换，导致整个模型的包围盒变成 NaN，
+ * 相机随之中招、视口直接空白。静态检查仍然会把这些值报出来，但视图先保证能看。
+ */
+function sanitizeForViewer(xml) {
+  try {
+    const document = new DOMParser().parseFromString(xml, 'application/xml');
+    if (document.querySelector('parsererror')) return xml;
+    const isVector = value => {
+      if (value === null || value === undefined) return false;
+      const parts = String(value).trim().split(/\s+/);
+      return parts.length === 3 && parts.every(part => Number.isFinite(Number(part)));
+    };
+    let changed = false;
+    document.querySelectorAll('origin').forEach(node => {
+      for (const attribute of ['xyz', 'rpy']) {
+        const raw = node.getAttribute(attribute);
+        if (raw !== null && !isVector(raw)) {
+          node.setAttribute(attribute, '0 0 0');
+          changed = true;
+        }
+      }
+    });
+    document.querySelectorAll('axis').forEach(node => {
+      const raw = node.getAttribute('xyz');
+      if (raw !== null && !isVector(raw)) {
+        node.setAttribute('xyz', '1 0 0');
+        changed = true;
+      }
+    });
+    return changed ? new XMLSerializer().serializeToString(document) : xml;
+  } catch {
+    return xml;
+  }
+}
+
 function applyRenderMode(root, mode) {
   root.traverse(object => {
     if (object.isMesh && object.material) {
@@ -283,6 +320,7 @@ export default function RobotViewport({
     robotRef.current = null;
 
     const rewritten = rewriteAssetReferences(urdfText, urdfPath, assetPaths);
+    const viewerXml = sanitizeForViewer(rewritten);
     const loader = new URDFLoader();
     loader.parseVisual = true;
     loader.parseCollision = false;
@@ -391,7 +429,7 @@ export default function RobotViewport({
 
     let robot;
     try {
-      robot = loader.parse(rewritten, '');
+      robot = loader.parse(viewerXml, '');
     } catch (error) {
       onError?.(error);
       return undefined;
