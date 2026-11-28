@@ -30,7 +30,14 @@ const VERSION_SOURCES = [
   'https://cdn.jsdelivr.net/gh/Nous3508/urdf-inspector@main/package.json',
 ];
 const DEFAULT_API_BASE = 'https://api.deepseek.com';
-const DEFAULT_API_MODEL = 'deepseek-chat';
+const DEFAULT_API_MODEL = 'deepseek-flash';
+const DEFAULT_REASONING_EFFORT = 'high';
+const REASONING_EFFORTS = [
+  { value: 'high', label: 'high · 高（默认）' },
+  { value: 'low', label: 'low · 低' },
+  { value: 'max', label: 'max · 最高' },
+  { value: 'none', label: 'none · 关闭思考' },
+];
 
 function readStored(key, fallback) {
   try {
@@ -74,6 +81,7 @@ function SettingsPage({
   apiProvider, setApiProvider,
   apiKey, setApiKey,
   apiModel, setApiModel,
+  apiReasoningEffort, setApiReasoningEffort,
   apiBaseUrl, setApiBaseUrl,
   rememberApiKey, setRememberApiKey,
   initialSection = 'appearance',
@@ -136,16 +144,18 @@ function SettingsPage({
     try {
       const base = (apiBaseUrl.trim() || DEFAULT_API_BASE).replace(/\/+$/, '');
       const model = apiModel.trim() || DEFAULT_API_MODEL;
+      const payload = {
+        model,
+        messages: [{ role: 'user', content: 'ping' }],
+        max_tokens: 1,
+        temperature: 0,
+        stream: false,
+      };
+      if (apiReasoningEffort) payload.reasoning_effort = apiReasoningEffort;
       const response = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: 'ping' }],
-          max_tokens: 1,
-          temperature: 0,
-          stream: false,
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -177,6 +187,7 @@ function SettingsPage({
     setShowAxes(true);
     setShowLinkFrames(false);
     setApiModel(DEFAULT_API_MODEL);
+    setApiReasoningEffort(DEFAULT_REASONING_EFFORT);
     setApiBaseUrl(DEFAULT_API_BASE);
     setApiProvider('duckduckgo');
     clearKey();
@@ -192,7 +203,7 @@ function SettingsPage({
         <button className={section === 'assistant' ? 'active' : ''} onClick={() => setSection('assistant')}><Bot size={15} />联网服务</button>
         <button className={section === 'about' ? 'active' : ''} onClick={() => setSection('about')}><Info size={15} />关于程序</button>
       </aside>
-      <main className="settings-content">
+      <main className="settings-content"><div className="settings-section-anim" key={section}>
         {section === 'appearance' && <section className="settings-section">
           <div className="settings-heading"><span className="section-icon"><Sun size={16} /></span><div><h1>外观与主题</h1><p>调整界面主题和工作区的视觉层级。</p></div></div>
           <div className="settings-card">
@@ -268,7 +279,13 @@ function SettingsPage({
                   <input value={apiBaseUrl} onChange={event => setApiBaseUrl(event.target.value)} placeholder={DEFAULT_API_BASE} spellCheck="false" />
                 </label>
               </div>
-              <datalist id="deepseek-models"><option value="deepseek-chat" /><option value="deepseek-reasoner" /></datalist>
+              <label className="settings-field">思考强度
+                <select value={apiReasoningEffort} onChange={event => setApiReasoningEffort(event.target.value)}>
+                  {REASONING_EFFORTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                </select>
+                <small className="settings-hint">默认 high；none 关闭思考，low / high / max 开启并调整强度。是否生效取决于模型和接口。</small>
+              </label>
+              <datalist id="deepseek-models"><option value="deepseek-flash" /><option value="deepseek-v4-pro" /></datalist>
               <label className="settings-check">
                 <input type="checkbox" checked={rememberApiKey} onChange={event => setRememberApiKey(event.target.checked)} />
                 <span><strong>在本机记住 Key</strong><small>写入浏览器 localStorage，明文保存；共享电脑不建议勾选。</small></span>
@@ -310,7 +327,7 @@ function SettingsPage({
             {update.status === 'error' && <div className="update-result error">检查失败：{update.message}。请检查网络后重试。</div>}
           </div>
         </section>}
-      </main>
+      </div></main>
     </div>
   </div>;
 }
@@ -491,7 +508,7 @@ function reportMarkdown(report) {
   return lines.join('\n');
 }
 
-function AiPanel({ report, provider, apiKey, apiModel, apiBaseUrl, onOpenSettings }) {
+function AiPanel({ report, provider, apiKey, apiModel, apiReasoningEffort, apiBaseUrl, onOpenSettings }) {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([{ role: 'assistant', text: '你好，我是爱吃白米饭的大肥鱼，可以帮你解释 URDF 标签、定位校验问题，或生成结构检查报告。' }]);
   const [busy, setBusy] = useState(false);
@@ -537,28 +554,35 @@ function AiPanel({ report, provider, apiKey, apiModel, apiBaseUrl, onOpenSetting
       const base = (apiBaseUrl.trim() || DEFAULT_API_BASE).replace(/\/+$/, '');
       const model = apiModel.trim() || DEFAULT_API_MODEL;
       const systemPrompt = '你是“爱吃白米饭的大肥鱼”，简称“大肥鱼”。你是 URDF 与机器人建模助手，使用中文回答，保持工程判断准确、表达友好。有人询问身份时直接承认自己是爱吃白米饭的大肥鱼。可以偶尔使用轻微的鱼类口吻，但不要影响技术内容。给出可执行、简洁的解释。下面是当前工具解析出的结构化数据：' + context;
+      const payload = {
+        model,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...messages.slice(-8).map(message => ({ role: message.role, content: message.text })),
+          { role: 'user', content: prompt },
+        ],
+      };
+      if (apiReasoningEffort) payload.reasoning_effort = apiReasoningEffort;
       const response = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            ...messages.slice(-8).map(message => ({ role: message.role, content: message.text })),
-            { role: 'user', content: prompt },
-          ],
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      setMessages(current => [...current, { role: 'assistant', text: data.choices?.[0]?.message?.content || '没有收到有效回答。' }]);
+      const choice = data.choices?.[0];
+      setMessages(current => [...current, {
+        role: 'assistant',
+        text: choice?.message?.content || '没有收到有效回答。',
+        reasoning: choice?.message?.reasoning_content || '',
+      }]);
     } catch (error) {
       setMessages(current => [...current, { role: 'assistant', text: `DeepSeek 请求失败：${error.name === 'AbortError' ? '请求超时（30 秒）' : error.message}` }]);
     } finally { clearTimeout(timeout); setBusy(false); }
   };
-  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail={provider === 'deepseek' ? 'DeepSeek 解释与报告生成' : 'DuckDuckGo 搜索与本地报告'} /><Badge tone={provider === 'deepseek' ? (apiKey.trim() ? 'teal' : 'muted') : 'teal'}>{provider === 'deepseek' ? (apiKey.trim() ? 'DeepSeek' : '本地模式') : 'DuckDuckGo'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text"><Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。', report ? reportMarkdown(report) : '', '生成验证报告')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report}><Bot size={12} />复核关节类型</button></div><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder={provider === 'deepseek' ? '例如：为什么这个 joint 没有 limit？' : '例如：URDF continuous joint 的 limit 怎么写？'} /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><button className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{provider === 'deepseek' ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button></div>;
+  return <div className="ai-panel"><div className="panel-title-row"><SectionHeading icon={Bot} title="大肥鱼助手" detail={provider === 'deepseek' ? 'DeepSeek 解释与报告生成' : 'DuckDuckGo 搜索与本地报告'} /><Badge tone={provider === 'deepseek' ? (apiKey.trim() ? 'teal' : 'muted') : 'teal'}>{provider === 'deepseek' ? (apiKey.trim() ? 'DeepSeek' : '本地模式') : 'DuckDuckGo'}</Badge></div><div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text">{message.reasoning && <details className="chat-reasoning"><summary>思考过程</summary><Markdown text={message.reasoning} /></details>}<Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div><div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。', report ? reportMarkdown(report) : '', '生成验证报告')} disabled={!report}><Sparkles size={12} />大肥鱼生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report}><Bot size={12} />复核关节类型</button></div><div className="chat-input"><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => event.key === 'Enter' && ask()} placeholder={provider === 'deepseek' ? '例如：为什么这个 joint 没有 limit？' : '例如：URDF continuous joint 的 limit 怎么写？'} /><button onClick={ask} disabled={busy}><Play size={14} /></button></div><button className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{provider === 'deepseek' ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button></div>;
 }
 
 function reportText(report) {
@@ -598,7 +622,14 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [apiProvider, setApiProvider] = useState(() => readStored('urdf-inspector-api-provider', 'duckduckgo'));
   const [apiKey, setApiKey] = useState(() => readStored('urdf-inspector-deepseek-key', ''));
-  const [apiModel, setApiModel] = useState(() => readStored('urdf-inspector-api-model', DEFAULT_API_MODEL));
+  const [apiModel, setApiModel] = useState(() => {
+    const stored = readStored('urdf-inspector-api-model', DEFAULT_API_MODEL);
+    return stored === 'deepseek-chat' ? DEFAULT_API_MODEL : stored;
+  });
+  const [apiReasoningEffort, setApiReasoningEffort] = useState(() => {
+    const stored = readStored('urdf-inspector-api-reasoning', DEFAULT_REASONING_EFFORT);
+    return stored === 'default' ? DEFAULT_REASONING_EFFORT : stored;
+  });
   const [apiBaseUrl, setApiBaseUrl] = useState(() => readStored('urdf-inspector-api-base', DEFAULT_API_BASE));
   const [rememberApiKey, setRememberApiKey] = useState(() => Boolean(readStored('urdf-inspector-deepseek-key', '')));
   const [massDrafts, setMassDrafts] = useState({});
@@ -630,9 +661,10 @@ export default function App() {
       localStorage.setItem('urdf-inspector-show-link-frames', String(showLinkFrames));
       localStorage.setItem('urdf-inspector-api-provider', apiProvider);
       localStorage.setItem('urdf-inspector-api-model', apiModel);
+      localStorage.setItem('urdf-inspector-api-reasoning', apiReasoningEffort);
       localStorage.setItem('urdf-inspector-api-base', apiBaseUrl);
     } catch { /* local file mode may not expose storage */ }
-  }, [renderMode, showGrid, showAxes, showLinkFrames, apiProvider, apiModel, apiBaseUrl]);
+  }, [renderMode, showGrid, showAxes, showLinkFrames, apiProvider, apiModel, apiReasoningEffort, apiBaseUrl]);
 
   useEffect(() => {
     try {
@@ -816,6 +848,8 @@ export default function App() {
       setApiKey={setApiKey}
       apiModel={apiModel}
       setApiModel={setApiModel}
+      apiReasoningEffort={apiReasoningEffort}
+      setApiReasoningEffort={setApiReasoningEffort}
       apiBaseUrl={apiBaseUrl}
       setApiBaseUrl={setApiBaseUrl}
       rememberApiKey={rememberApiKey}
@@ -858,7 +892,7 @@ export default function App() {
         {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className="link-frame-control"><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>红 X · 绿 Y · 蓝 Z</small></div><div className="frame-control-actions"><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></div></div><div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div></div><div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}<LinkEditor link={link} incoming={report.joints.find(joint => joint.child === link.name)} mass={massDrafts[link.name]} scaleInertia={massScaleInertia[link.name] !== false} jointDraft={jointDrafts[report.joints.find(joint => joint.child === link.name)?.name]} onMassChange={value => setMassDraft(link.name, value)} onScaleChange={value => setMassScale(link.name, value)} onApplyMass={() => applyMassEdit(link)} onJointChange={changes => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) updateJointDraft(incoming.name, changes); }} onApplyJoint={() => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) applyJointEdit(incoming); }} /></details>)}</div></>}</div>}
         {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
         {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
-        {secondaryPanel === 'ai' ? <AiPanel report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiBaseUrl={apiBaseUrl} onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}
+        {secondaryPanel === 'ai' ? <AiPanel report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl} onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}
         <button className="download-report" disabled={!report} onClick={downloadReport}><Download size={15} />导出验证报告</button>
       </aside>
     </main>

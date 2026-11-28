@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3 — 2026-11-28
+
+### 新增
+
+- DeepSeek 默认模型改为 `deepseek-flash`（由 DeepSeek-V4.1-Flash-1017 提供）
+- 新增思考强度：`high`（默认）/ `low` / `max` / `none`，请求时显式携带 `reasoning_effort`
+- 思考模式下可折叠查看 `reasoning_content`
+- 设置页切换时增加 180ms 淡入/上移过渡，导航和模式卡片补充过渡
+- 设置卡片之间统一 16px 间距
+
+### 变更
+
+- 旧配置里的 `deepseek-chat` 自动迁移到 `deepseek-flash`；旧 `default` 思考强度迁移到 `high`
+
 ## 0.1.2 — 2026-11-28
 
 ### 新增

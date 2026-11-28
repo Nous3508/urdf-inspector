@@ -175,7 +175,13 @@ try {
   assert(providers.includes('无需 Key'), 'DuckDuckGo 选项没有说明无需 Key');
   await evaluate("[...document.querySelectorAll('.provider-choice-grid button')].find(node => node.textContent.includes('DeepSeek'))?.click()");
   await waitFor("!!document.getElementById('deepseek-key')");
-  console.log('PASS 联网服务：DuckDuckGo 默认 / DeepSeek 可切换');
+  const deepseekSettings = await evaluate("document.querySelector('.settings-content')?.innerText || ''");
+  assert(deepseekSettings.includes('思考强度'), '缺少思考强度设置');
+  const model = await evaluate("document.querySelector('input[list=deepseek-models]')?.value");
+  assert(model === 'deepseek-flash', '默认模型不是 deepseek-flash：' + model);
+  const effort = await evaluate("[...document.querySelectorAll('.settings-field select')].map(node => node.value).join(',')");
+  assert(effort.includes('high'), '默认思考强度不是 high：' + effort);
+  console.log('PASS 联网服务：DuckDuckGo 默认 / DeepSeek 可切换 / 思考强度 high');
 
   console.log('SMOKE OK');
 } catch (error) {
