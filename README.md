@@ -37,6 +37,8 @@ Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-i
 - 编辑 link 质量（可按比例缩放惯量），编辑关节模式、上下限、effort、velocity
 - 导出修改后的完整 zip，保留原来的 `meshes/`、`launch/`、`package.xml`
 - 可选接入 DeepSeek 做解释、检查报告和关节类型复核；没填 Key 时给本地证据清单
+- 联网服务默认使用 DuckDuckGo 搜索，免费且无需 Key；可在设置中切换 DeepSeek
+- 设置页集中管理主题、模型显示、联网服务与本机 API Key，可手动检查更新
 - 深色/浅色主题，独立设置页；返回工作台不会丢模型和视角
 - 「关于程序」显示版本、作者、项目和许可证，可手动检查 GitHub Releases 更新
 

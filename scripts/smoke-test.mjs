@@ -168,6 +168,15 @@ try {
   assert(about.includes('检查更新'), '关于页缺少检查更新入口');
   console.log('PASS 关于页：作者 / 版本 / 检查更新');
 
+  await evaluate("[...document.querySelectorAll('.settings-nav button')].find(node => node.textContent.includes('联网服务'))?.click()");
+  await waitFor("document.body.innerText.includes('DuckDuckGo 搜索')");
+  const providers = await evaluate("document.querySelector('.settings-content')?.innerText || ''");
+  assert(providers.includes('DuckDuckGo 搜索'), '缺少 DuckDuckGo 选项');
+  assert(providers.includes('无需 Key'), 'DuckDuckGo 选项没有说明无需 Key');
+  await evaluate("[...document.querySelectorAll('.provider-choice-grid button')].find(node => node.textContent.includes('DeepSeek'))?.click()");
+  await waitFor("!!document.getElementById('deepseek-key')");
+  console.log('PASS 联网服务：DuckDuckGo 默认 / DeepSeek 可切换');
+
   console.log('SMOKE OK');
 } catch (error) {
   console.error('SMOKE FAILED:', error.message);

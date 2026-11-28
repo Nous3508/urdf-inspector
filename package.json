@@ -1,7 +1,7 @@
 {
   "name": "urdf-inspector",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "本地优先的 URDF 验证与三维检查工作台",
   "engines": {
