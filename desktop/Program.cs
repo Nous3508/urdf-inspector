@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -12,35 +13,76 @@ namespace UrdfInspector
     {
         private static string LogPath;
         private static string UserData;
+        private static Mutex InstanceMutex;
 
         private static void Log(string text)
         {
-            try { File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss.fff") + " " + text + Environment.NewLine); } catch { }
+            var line = DateTime.Now.ToString("HH:mm:ss.fff") + " " + text + Environment.NewLine;
+            try
+            {
+                File.AppendAllText(LogPath, line);
+                return;
+            }
+            catch { }
+            try
+            {
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "urdf-inspector-host.log"), line);
+            }
+            catch { }
+        }
+
+        private static string PickWritable(string[] candidates)
+        {
+            foreach (var directory in candidates)
+            {
+                try
+                {
+                    Directory.CreateDirectory(directory);
+                    var probe = Path.Combine(directory, ".write-probe");
+                    File.WriteAllText(probe, "ok");
+                    File.Delete(probe);
+                    return directory;
+                }
+                catch { }
+            }
+            return candidates[candidates.Length - 1];
         }
 
         [STAThread]
         private static void Main()
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var appDir = Path.Combine(localAppData, "URDF Inspector");
-            LogPath = Environment.GetEnvironmentVariable("URDF_HOST_LOG") ?? Path.Combine(appDir, "host.log");
-            UserData = Environment.GetEnvironmentVariable("URDF_WEBVIEW2_USER_DATA") ?? Path.Combine(appDir, "WebView2");
-            try { Directory.CreateDirectory(Path.GetDirectoryName(LogPath)); Directory.CreateDirectory(UserData); } catch { }
+            bool createdNew;
+            InstanceMutex = new Mutex(true, "URDFInspector.WebView2", out createdNew);
+            if (!createdNew)
+            {
+                MessageBox.Show("URDF Inspector 已经在运行。", "URDF Inspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var candidates = new[]
+            {
+                Path.Combine(appData, "URDFInspector", "WebView2"),
+                Path.Combine(Path.GetTempPath(), "URDFInspector", "WebView2"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "user-data", "WebView2"),
+            };
+            UserData = PickWritable(candidates);
+            LogPath = Path.Combine(Path.GetDirectoryName(UserData), "host.log");
             Log("main-start");
+            Log("user-data=" + UserData);
+            Log("log=" + LogPath);
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
             var form = new Form
             {
                 Text = "URDF Inspector",
-                Width = 1440,
-                Height = 900,
                 MinimumSize = new Size(1100, 700),
                 StartPosition = FormStartPosition.CenterScreen,
                 BackColor = Color.FromArgb(16, 16, 18),
                 Icon = LoadIcon(),
             };
-
             form.AutoScaleMode = AutoScaleMode.None;
             form.WindowState = FormWindowState.Maximized;
 
@@ -52,13 +94,12 @@ namespace UrdfInspector
                 Log("form-load");
                 try
                 {
-                    var userData = UserData;
                     var extraArgs = Environment.GetEnvironmentVariable("URDF_WEBVIEW2_ARGS");
                     var browserArgs = "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
                     if (!string.IsNullOrEmpty(extraArgs)) browserArgs += " " + extraArgs;
                     var options = new CoreWebView2EnvironmentOptions(browserArgs);
-                    Log("creating environment, args=" + (browserArgs ?? "none"));
-                    var environment = await CoreWebView2Environment.CreateAsync(null, userData, options);
+                    Log("creating environment");
+                    var environment = await CoreWebView2Environment.CreateAsync(null, UserData, options);
                     Log("environment ready");
                     await web.EnsureCoreWebView2Async(environment);
                     Log("webview ready");
@@ -112,7 +153,9 @@ namespace UrdfInspector
                     Log("error: " + error);
                     MessageBox.Show(
                         form,
-                        "无法启动 WebView2：\n" + error.Message,
+                        "无法启动 WebView2：\n" + error.Message +
+                        "\n\n数据目录：" + UserData +
+                        "\n日志：" + LogPath,
                         "URDF Inspector",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error);

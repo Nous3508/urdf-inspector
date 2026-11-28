@@ -89,6 +89,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 
 如果系统缺少 WebView2 Runtime，安装 Microsoft Edge WebView2 Runtime 即可；Windows 11 默认已包含。
 
+如果启动时报「无法启动 WebView2」，日志在 `%LOCALAPPDATA%\URDFInspector\host.log`；这个目录不可写时，会自动改用 exe 同目录的 `user-data\host.log`，并把实际使用的数据目录写进日志和错误对话框。
+
 ## 检查项
 
 | 类型 | 内容 |
