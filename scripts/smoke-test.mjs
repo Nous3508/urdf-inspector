@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixture = path.join(root, 'tests', 'fixtures', 'bad.urdf');
+const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const pagePath = path.join(root, 'dist', 'index.html');
 
 if (!existsSync(pagePath)) {
@@ -156,6 +157,16 @@ try {
   assert(badResult.inertia, '没有报出惯性矩阵非正定');
   assert(!badResult.passed, '坏 URDF 不应显示通过');
   console.log('PASS 坏 URDF：环 + 非正定惯性');
+
+  await evaluate("document.querySelector('.settings-button')?.click()");
+  await waitFor("document.body.innerText.includes('关于程序')");
+  await evaluate("[...document.querySelectorAll('.settings-nav button')].find(node => node.textContent.includes('关于程序'))?.click()");
+  await waitFor("document.querySelector('.settings-content')?.innerText.includes('检查更新')");
+  const about = await evaluate("document.querySelector('.settings-content')?.innerText || ''");
+  assert(about.includes('Nous'), '关于页缺少作者信息');
+  assert(about.includes('v' + version), '关于页版本号不对');
+  assert(about.includes('检查更新'), '关于页缺少检查更新入口');
+  console.log('PASS 关于页：作者 / 版本 / 检查更新');
 
   console.log('SMOKE OK');
 } catch (error) {

@@ -38,6 +38,7 @@ Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-i
 - 导出修改后的完整 zip，保留原来的 `meshes/`、`launch/`、`package.xml`
 - 可选接入 DeepSeek 做解释、检查报告和关节类型复核；没填 Key 时给本地证据清单
 - 深色/浅色主题，独立设置页；返回工作台不会丢模型和视角
+- 「关于程序」显示版本、作者、项目和许可证，可手动检查 GitHub Releases 更新
 
 没有现成模型时，可以点顶部的「加载演示模型」看看。
 

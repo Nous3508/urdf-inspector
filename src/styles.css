@@ -279,6 +279,28 @@ button, select, input { white-space: nowrap; }
 .settings-info strong { font-size: 12px; }
 .settings-info span, .about-card span { color: var(--muted); font-size: 11px; line-height: 1.6; }
 .about-card { gap: 8px; }
+.about-head { display: flex; align-items: center; gap: 12px; }
+.about-mark { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid rgba(96,150,248,.35); border-radius: 12px; color: var(--teal); background: linear-gradient(145deg, rgba(96,150,248,.2), rgba(96,150,248,.05)); }
+.about-head strong { display: block; font-size: 16px; letter-spacing: -.01em; }
+.about-head span { display: block; margin-top: 3px; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 10px; }
+.about-copy { margin: 2px 0 4px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.about-rows { border-top: 1px solid var(--line); }
+.about-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.about-row > span { color: var(--muted); font-size: 11px; }
+.about-row code { color: var(--text); font-family: 'DM Mono', monospace; font-size: 11px; }
+.about-link { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: var(--teal); background: transparent; font-size: 11px; text-align: right; }
+.about-link:hover { text-decoration: underline; }
+.about-update { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; }
+.about-update strong { display: block; font-size: 12px; }
+.about-update span { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.update-result { padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; line-height: 1.6; }
+.update-result.ok { color: var(--teal); border-color: rgba(103,201,155,.3); background: rgba(103,201,155,.08); }
+.update-result.available { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text); border-color: rgba(96,150,248,.35); background: rgba(96,150,248,.08); }
+.update-result.error { color: #F07878; border-color: rgba(240,120,120,.3); background: rgba(240,120,120,.08); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+:root[data-theme='light'] .update-result.ok { color: #1F7A5A; }
+:root[data-theme='light'] .update-result.error { color: #B42323; }
 
 @media (max-width: 1250px) {
   body { min-width: 0; }

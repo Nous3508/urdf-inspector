@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, FileArchive, FileCode2, Gauge, Grid3X3, Info, Layers3, Link2, Maximize2, Minimize2, Moon, Play, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, X, Zap } from 'lucide-react';
+import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, ExternalLink, FileArchive, FileCode2, Gauge, Grid3X3, Info, Layers3, Link2, Maximize2, Minimize2, Moon, Play, RefreshCw, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, X, Zap } from 'lucide-react';
 import RobotViewport from './components/RobotViewport';
 import Markdown from './lib/markdown';
 import { buildAssetUrls, decodeText, readInputFile, revokeAssetUrls } from './lib/archive';
@@ -22,6 +22,30 @@ const severityMeta = {
   warning: { label: '警告', className: 'warning', icon: Info },
 };
 
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
+const REPO_URL = 'https://github.com/Nous3508/urdf-inspector';
+const AUTHOR_URL = 'https://github.com/Nous3508';
+const VERSION_SOURCES = [
+  'https://raw.githubusercontent.com/Nous3508/urdf-inspector/main/package.json',
+  'https://cdn.jsdelivr.net/gh/Nous3508/urdf-inspector@main/package.json',
+];
+
+function openExternal(url) {
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function compareVersions(left, right) {
+  const parse = value => String(value).replace(/^v/, '').split('.').map(part => Number.parseInt(part, 10) || 0);
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const x = a[index] || 0;
+    const y = b[index] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -32,15 +56,73 @@ function Badge({ children, tone = 'muted' }) { return <span className={`badge ${
 function SectionHeading({ icon: Icon, title, detail }) { return <div className="section-heading"><span className="section-icon"><Icon size={16} /></span><div><h3>{title}</h3>{detail && <p>{detail}</p>}</div></div>; }
 function SettingsPage({ theme, setTheme, renderMode, setRenderMode, onBack }) {
   const [section, setSection] = useState('appearance');
+  const [update, setUpdate] = useState({ status: 'idle' });
+
+  const checkUpdate = async () => {
+    setUpdate({ status: 'checking' });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      let latest = '';
+      let lastError = null;
+      for (const source of VERSION_SOURCES) {
+        try {
+          const response = await fetch(source, { cache: 'no-store', signal: controller.signal });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const metadata = await response.json();
+          if (!metadata?.version) throw new Error('版本文件缺少 version');
+          latest = String(metadata.version).replace(/^v/, '');
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!latest) throw lastError || new Error('无法读取版本信息');
+      setUpdate({
+        status: 'done',
+        latest,
+        url: `${REPO_URL}/releases/latest`,
+        newer: compareVersions(latest, APP_VERSION) > 0,
+      });
+    } catch (error) {
+      setUpdate({
+        status: 'error',
+        message: error?.name === 'AbortError' ? '连接 GitHub 超时' : (error?.message || '网络错误'),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   return <div className="settings-screen">
-    <header className="settings-topbar"><button className="settings-back" onClick={onBack}>← 返回工作台</button><div><strong>URDF Inspector 设置</strong><small>Configuration · Nous</small></div><span className="settings-version">v0.1.0</span></header>
+    <header className="settings-topbar"><button className="settings-back" onClick={onBack}>← 返回工作台</button><div><strong>URDF Inspector 设置</strong><small>Configuration · Nous</small></div><span className="settings-version">v{APP_VERSION}</span></header>
     <div className="settings-layout">
       <aside className="settings-nav"><div className="settings-nav-label">SETTINGS</div><button className={section === 'appearance' ? 'active' : ''} onClick={() => setSection('appearance')}><Sun size={15} />外观与主题</button><button className={section === 'viewport' ? 'active' : ''} onClick={() => setSection('viewport')}><Box size={15} />模型显示</button><button className={section === 'assistant' ? 'active' : ''} onClick={() => setSection('assistant')}><Bot size={15} />大肥鱼助手</button><button className={section === 'about' ? 'active' : ''} onClick={() => setSection('about')}><Info size={15} />关于程序</button></aside>
       <main className="settings-content">
         {section === 'appearance' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Sun size={16} /></span><div><h1>外观与主题</h1><p>调整界面主题和工作区的视觉层级。</p></div></div><div className="settings-card"><label>主题模式</label><div className="theme-choice-grid"><button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}><span className="theme-preview dark-preview" /><strong>黑夜模式</strong><small>深石墨灰界面</small></button><button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}><span className="theme-preview light-preview" /><strong>白天模式</strong><small>高对比浅色界面</small></button></div></div></section>}
         {section === 'viewport' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Box size={16} /></span><div><h1>模型显示</h1><p>选择模型视窗的渲染方式，导入新模型时保持不变。</p></div></div><div className="settings-card settings-form"><label>渲染方式<select value={renderMode} onChange={event => setRenderMode(event.target.value)}><option value="solid">实体着色</option><option value="flat">平面着色</option><option value="wireframe">线框模式</option><option value="xray">半透明检查</option></select></label><div className="settings-info"><strong>坐标约定</strong><span>直接匹配 URDF 坐标系，XY 为水平面，Z 轴朝上。</span></div></div></section>}
         {section === 'assistant' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Bot size={16} /></span><div><h1>大肥鱼助手</h1><p>爱吃白米饭的大肥鱼，负责 URDF 解释和报告辅助。</p></div></div><div className="settings-card"><div className="settings-info"><strong>人格状态</strong><span>已启用“大肥鱼”人格。技术回答仍以 URDF、机器人建模和校验准确性为优先。</span></div><div className="settings-info"><strong>联网服务</strong><span>DeepSeek API Key 在 AI 助手面板中配置。</span></div></div></section>}
-        {section === 'about' && <section className="settings-section"><div className="settings-heading"><span className="section-icon"><Info size={16} /></span><div><h1>关于程序</h1><p>本地优先的 URDF 检查与可视化工具。</p></div></div><div className="settings-card about-card"><strong>URDF Inspector</strong><span>作者标识 · Nous</span><span>用于 SolidWorks to URDF 模型的结构、网格、质量与关节参数检查。</span></div></section>}
+        {section === 'about' && <section className="settings-section">
+          <div className="settings-heading"><span className="section-icon"><Info size={16} /></span><div><h1>关于程序</h1><p>本地优先的 URDF 检查与可视化工具。</p></div></div>
+          <div className="settings-card about-card">
+            <div className="about-head"><div className="about-mark"><Box size={22} /></div><div><strong>URDF Inspector</strong><span>v{APP_VERSION} · MIT License</span></div></div>
+            <p className="about-copy">在本地解析、渲染并检查 SolidWorks to URDF 导出的模型包；模型、诊断和编辑都不会上传到服务器。</p>
+            <div className="about-rows">
+              <div className="about-row"><span>作者</span><button className="about-link" onClick={() => openExternal(AUTHOR_URL)}>Nous · @Nous3508 <ExternalLink size={11} /></button></div>
+              <div className="about-row"><span>项目</span><button className="about-link" onClick={() => openExternal(REPO_URL)}>github.com/Nous3508/urdf-inspector <ExternalLink size={11} /></button></div>
+              <div className="about-row"><span>许可证</span><button className="about-link" onClick={() => openExternal(`${REPO_URL}/blob/main/LICENSE`)}>MIT <ExternalLink size={11} /></button></div>
+              <div className="about-row"><span>版本</span><code>v{APP_VERSION}</code></div>
+            </div>
+            <div className="about-update">
+              <div><strong>检查更新</strong><span>手动查询 GitHub Releases，不会在后台联网。</span></div>
+              <button className="ghost-button" onClick={checkUpdate} disabled={update.status === 'checking'}><RefreshCw size={13} className={update.status === 'checking' ? 'spin' : ''} />{update.status === 'checking' ? '检查中…' : '检查更新'}</button>
+            </div>
+            {update.status === 'done' && (update.newer
+              ? <div className="update-result available"><span>发现新版本 v{update.latest}。</span><button className="about-link" onClick={() => openExternal(update.url)}>打开下载页 <ExternalLink size={11} /></button></div>
+              : <div className="update-result ok">已是最新版本（v{APP_VERSION}）。</div>)}
+            {update.status === 'error' && <div className="update-result error">检查失败：{update.message}。请检查网络后重试。</div>}
+          </div>
+        </section>}
       </main>
     </div>
   </div>;
