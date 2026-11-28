@@ -25,7 +25,8 @@ Copy-Item 'desktop\lib\Microsoft.Web.WebView2.Core.dll' $outDir
 Copy-Item 'desktop\lib\Microsoft.Web.WebView2.WinForms.dll' $outDir
 Copy-Item 'desktop\lib\WebView2Loader.dll' $outDir
 Copy-Item 'desktop\lib\WEBVIEW2_LICENSE.txt' $outDir
-Copy-Item 'build\icon.ico' $outDir
+Copy-Item 'build\icon.ico' $outDir 
+Copy-Item 'LICENSE' $outDir
 
 $readme = @"
 URDF Inspector $version（WebView2 桌面版）
@@ -37,7 +38,8 @@ URDF Inspector $version（WebView2 桌面版）
 - .NET Framework 4.8（Windows 10 1803+ 自带）
 - WebView2 Runtime（Windows 11 和较新的 Windows 10 自带；缺失时安装 Microsoft Edge WebView2 Runtime）
 
-数据目录：%LOCALAPPDATA%\URDF Inspector
+数据目录：%LOCALAPPDATA%\URDFInspector（不可写时回退到 exe 同目录 user-data）
+许可证：MIT（见 LICENSE）
 "@
 Set-Content -Path (Join-Path $outDir 'README.txt') -Value $readme -Encoding UTF8
 
@@ -55,6 +57,8 @@ if ($LASTEXITCODE -ne 0) { throw 'csc 编译失败' }
 Write-Host '[4/4] 打包 zip'
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -Force
+$hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
+Set-Content -Path "$zipPath.sha256" -Value "$hash *$(Split-Path $zipPath -Leaf)" -Encoding ASCII
 
 Write-Host "完成：$outDir"
 Write-Host "压缩包：$zipPath"

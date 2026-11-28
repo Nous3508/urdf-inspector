@@ -1,0 +1,172 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fixture = path.join(root, 'tests', 'fixtures', 'bad.urdf');
+const pagePath = path.join(root, 'dist', 'index.html');
+
+if (!existsSync(pagePath)) {
+  console.error('缺少 dist/index.html，请先运行 npm run build');
+  process.exit(1);
+}
+
+const edgeCandidates = [
+  process.env.EDGE_PATH,
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+].filter(Boolean);
+const edgePath = edgeCandidates.find(candidate => existsSync(candidate));
+if (!edgePath) {
+  console.error('找不到 Edge，可通过 EDGE_PATH 指定 msedge.exe');
+  process.exit(1);
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+
+const getFreePort = () => new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+    const { port } = server.address();
+    server.close(() => resolve(port));
+  });
+});
+
+const profile = mkdtempSync(path.join(tmpdir(), 'urdf-inspector-smoke-'));
+const port = await getFreePort();
+const edge = spawn(edgePath, [
+  '--headless=new',
+  '--disable-gpu',
+  '--no-sandbox',
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--allow-file-access-from-files',
+  `--remote-debugging-port=${port}`,
+  `--user-data-dir=${profile}`,
+  '--window-size=1400,900',
+  pathToFileURL(pagePath).href,
+], { stdio: 'ignore' });
+
+let ws;
+try {
+  let target;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+      const targets = await response.json();
+      target = targets.find(item => item.type === 'page' && item.url.includes('index.html'));
+      if (target) break;
+    } catch { }
+    await sleep(250);
+  }
+  assert(target, 'Edge 没有在 20 秒内打开页面');
+
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = reject;
+  });
+
+  let requestId = 0;
+  const pending = new Map();
+  ws.onmessage = event => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      pending.get(message.id)(message);
+      pending.delete(message.id);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++requestId;
+    pending.set(id, resolve);
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => {
+      if (pending.has(id)) {
+        pending.delete(id);
+        reject(new Error(`CDP 超时：${method}`));
+      }
+    }, 10000);
+  });
+  const evaluate = async expression => {
+    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (result.result?.exceptionDetails) {
+      throw new Error(result.result.exceptionDetails.text || '页面脚本异常');
+    }
+    return result.result?.result?.value;
+  };
+  const waitFor = async (expression, timeout = 8000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (await evaluate(expression)) return;
+      await sleep(200);
+    }
+    throw new Error(`等待条件超时：${expression}`);
+  };
+
+  await send('Runtime.enable');
+  await send('DOM.enable');
+  await waitFor("!!document.querySelector('canvas') || !!document.querySelector('.viewport-fatal')", 5000);
+  await sleep(300);
+
+  const shell = JSON.parse(await evaluate(`JSON.stringify({
+    title: document.title,
+    root: document.getElementById('root')?.children.length ?? -1,
+    canvas: !!document.querySelector('canvas'),
+    importInput: !!document.querySelector('input[type=file]')
+  })`));
+  assert(shell.title === 'URDF Inspector', `标题不对：${shell.title}`);
+  assert(shell.root > 0, 'React 根节点没有内容');
+  assert(shell.canvas, '缺少三维画布：' + (await evaluate("document.querySelector('.viewport-fatal')?.innerText || document.body.innerText.slice(0, 200)")));
+  assert(shell.importInput, '缺少文件导入 input');
+  console.log('PASS 页面加载');
+
+  await evaluate(`[...document.querySelectorAll('button')].find(node => node.textContent.includes('加载演示模型'))?.click()`);
+  await waitFor(`document.querySelectorAll('.joint-row').length === 3`);
+  const demo = JSON.parse(await evaluate(`JSON.stringify({
+    robot: document.querySelector('.workspace-head h1')?.innerText,
+    joints: document.querySelectorAll('.joint-row').length,
+    score: document.querySelector('.score-ring')?.innerText.replace(/\\s+/g, ' '),
+    canvasWidth: document.querySelector('canvas')?.getBoundingClientRect().width ?? 0
+  })`));
+  assert(demo.robot?.includes('Demo'), `演示模型名称不对：${demo.robot}`);
+  assert(demo.joints === 3, `关节数不对：${demo.joints}`);
+  assert(demo.score?.includes('通过'), `诊断未通过：${demo.score}`);
+  assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
+  console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
+
+  const documentNode = await send('DOM.getDocument', { depth: -1 });
+  const inputNode = await send('DOM.querySelector', { nodeId: documentNode.result.root.nodeId, selector: 'input[type=file]' });
+  assert(inputNode.result?.nodeId, '找不到导入 input 的 DOM 节点');
+  await send('DOM.setFileInputFiles', { nodeId: inputNode.result.nodeId, files: [fixture] });
+  await waitFor(`document.body.innerText.includes('运动树存在环')`, 10000);
+  const bad = await evaluate(`JSON.stringify({
+    cycle: document.body.innerText.includes('运动树存在环'),
+    inertia: document.body.innerText.includes('不是正定矩阵'),
+    passed: document.querySelector('.score-ring')?.innerText.includes('通过')
+  })`);
+  const badResult = JSON.parse(bad);
+  assert(badResult.cycle, '没有报出运动树环');
+  assert(badResult.inertia, '没有报出惯性矩阵非正定');
+  assert(!badResult.passed, '坏 URDF 不应显示通过');
+  console.log('PASS 坏 URDF：环 + 非正定惯性');
+
+  console.log('SMOKE OK');
+} catch (error) {
+  console.error('SMOKE FAILED:', error.message);
+  process.exitCode = 1;
+} finally {
+  try { ws?.close(); } catch { }
+  if (process.platform === 'win32' && edge.pid) {
+    try { execFileSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { }
+  } else {
+    try { edge.kill(); } catch { }
+  }
+  try { rmSync(profile, { recursive: true, force: true }); } catch { }
+}

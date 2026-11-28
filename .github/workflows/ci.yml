@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Smoke test
+        run: npm run test:smoke
+
+      - name: Package WebView2 desktop
+        run: npm run desktop:build
+
+      - name: Upload desktop package
+        uses: actions/upload-artifact@v4
+        with:
+          name: URDF-Inspector-WebView2
+          path: |
+            release/URDF-Inspector-WebView2-*.zip
+            release/URDF-Inspector-WebView2-*.zip.sha256
+          if-no-files-found: error

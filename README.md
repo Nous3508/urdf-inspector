@@ -5,11 +5,22 @@
   <img src="https://img.shields.io/badge/node-%5E20.19%20%7C%7C%20%3E%3D22.12-339933?style=flat-square&amp;labelColor=0F1216&amp;logo=node.js&amp;logoColor=white" alt="Node">
   <img src="https://img.shields.io/badge/react-19.3-61DAFB?style=flat-square&amp;labelColor=0F1216&amp;logo=react&amp;logoColor=06181f" alt="React">
   <img src="https://img.shields.io/badge/build-single--file-E5B567?style=flat-square&amp;labelColor=0F1216" alt="Single file build">
+  <a href="https://github.com/Nous3508/urdf-inspector/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20portable-67C99B?style=flat-square&amp;labelColor=0F1216" alt="Download"></a>
+  <a href="https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml"><img src="https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
 URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览工具，主要处理 SolidWorks to URDF 导出的机器人模型包。导出包里常见的问题——网格路径对不上、质量数量级异常、limit 写反、continuous 关节带着上下限——会以错误或警告的形式列出来；同时可以查看 link/joint 结构、质量与惯性、网格引用，修改质量或关节参数后导出完整的压缩包。解析、渲染和检查都在本地完成，不需要上传模型或部署后端，DeepSeek 解释是可选功能。
 
 实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
+
+## 下载
+
+Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-inspector/releases/latest)。解压后双击 `URDF Inspector.exe`。
+
+- x64，Windows 10/11
+- 需要 .NET Framework 4.8 和 WebView2 Runtime（系统一般自带）
+- 未签名，首次运行可能触发 SmartScreen
+- 应用按约 1100 CSS 像素的最小宽度布局；1280×800 屏幕在 200% 缩放下会被裁切
 
 <p align="center">
   <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
@@ -79,6 +90,8 @@ npm run build
 
 Windows 10/11 自带 .NET Framework 4.8 和 WebView2 Runtime，直接双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe` 即可。窗口使用系统 WebView2，不需要 Node、Electron 或本地服务器。
 
+也可以从 [Releases](https://github.com/Nous3508/urdf-inspector/releases/latest) 下载打包好的 zip，不必自己构建。
+
 从源码重新构建桌面版：
 
 ```powershell
@@ -90,6 +103,14 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 如果系统缺少 WebView2 Runtime，安装 Microsoft Edge WebView2 Runtime 即可；Windows 11 默认已包含。
 
 如果启动时报「无法启动 WebView2」，日志在 `%LOCALAPPDATA%\URDFInspector\host.log`；这个目录不可写时，会自动改用 exe 同目录的 `user-data\host.log`，并把实际使用的数据目录写进日志和错误对话框。
+
+## 测试
+
+```bash
+npm run test:smoke
+```
+
+用本机 Edge 的无头模式加载构建后的 `dist`：验证页面、演示模型、关节数量，以及一个故意写坏的 URDF（运动树成环 + 惯性矩阵非正定）能否报出对应诊断。CI 会在 Windows 上跑同一套并产出桌面 zip。
 
 ## 检查项
 
@@ -135,7 +156,10 @@ src/
 └── main.jsx
 scripts/inline-build.mjs        构建后内联成单文件
 scripts/build-desktop.ps1       构建 WebView2 桌面版
+scripts/smoke-test.mjs          无头 Edge 冒烟测试
 desktop/Program.cs              WebView2 窗口宿主
+tests/fixtures/bad.urdf         冒烟测试用的坏 URDF
+.github/workflows/ci.yml        Windows 构建与测试
 build/icon.ico                  应用图标
 dist/URDF_Inspector.html        自包含构建产物
 ```

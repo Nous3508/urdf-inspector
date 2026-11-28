@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<robot name="Bad Fixture">
+  <link name="base">
+    <inertial>
+      <mass value="1" />
+      <inertia ixx="1" ixy="2" ixz="0" iyy="1" izz="1" />
+    </inertial>
+  </link>
+  <link name="a" />
+  <link name="b" />
+  <joint name="j1" type="revolute">
+    <parent link="a" />
+    <child link="b" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="1" effort="1" velocity="1" />
+  </joint>
+  <joint name="j2" type="revolute">
+    <parent link="b" />
+    <child link="a" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="1" effort="1" velocity="1" />
+  </joint>
+</robot>

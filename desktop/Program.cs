@@ -72,6 +72,34 @@ namespace UrdfInspector
             Log("user-data=" + UserData);
             Log("log=" + LogPath);
 
+            var distIndex = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dist", "index.html");
+            if (!File.Exists(distIndex))
+            {
+                MessageBox.Show("缺少 dist/index.html。\n请把压缩包完整解压后再运行，不要只复制 exe。", "URDF Inspector", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            try
+            {
+                var runtimeVersion = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                Log("webview2=" + runtimeVersion);
+            }
+            catch (Exception runtimeError)
+            {
+                Log("webview2-missing: " + runtimeError.Message);
+                var answer = MessageBox.Show(
+                    "未检测到 WebView2 Runtime。\n\nWindows 11 和较新的 Windows 10 一般已自带；没有的话需要安装 Microsoft Edge WebView2 Runtime。\n\n是否打开下载页面？",
+                    "URDF Inspector",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (answer == DialogResult.Yes)
+                {
+                    try { Process.Start(new ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true }); }
+                    catch { }
+                }
+                return;
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
@@ -107,7 +135,7 @@ namespace UrdfInspector
                     var core = web.CoreWebView2;
                     core.Settings.AreDefaultContextMenusEnabled = false;
                     core.Settings.IsStatusBarEnabled = false;
-                    core.Settings.AreDevToolsEnabled = true;
+                    core.Settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("URDF_DEVTOOLS") == "1";
                     core.Settings.IsZoomControlEnabled = true;
 
                     var dist = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dist");
