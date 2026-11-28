@@ -57,7 +57,12 @@ if ($LASTEXITCODE -ne 0) { throw 'csc 编译失败' }
 Write-Host '[4/4] 打包 zip'
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -Force
-$hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
+$sha = [System.Security.Cryptography.SHA256]::Create()
+$stream = [System.IO.File]::OpenRead($zipPath)
+$hashBytes = $sha.ComputeHash($stream)
+$stream.Close()
+$sha.Dispose()
+$hash = ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLower()
 Set-Content -Path "$zipPath.sha256" -Value "$hash *$(Split-Path $zipPath -Leaf)" -Encoding ASCII
 
 Write-Host "完成：$outDir"
