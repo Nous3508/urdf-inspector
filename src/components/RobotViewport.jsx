@@ -114,8 +114,20 @@ export default function RobotViewport({
   const gizmoSceneRef = useRef(null);
   const highlightedMaterialsRef = useRef([]);
   const fittedSignalRef = useRef(-1);
+  const fittedCameraRef = useRef(null);
   const rendererRef = useRef(null);
   const [fatal, setFatal] = useState('');
+
+  const measureRobotBounds = root => {
+    // Link 坐标轴是不可见辅助对象，长度固定为 1；算包围盒时先摘掉，否则会把相机目标推偏。
+    const detached = [...linkAxesRef.current.values()]
+      .filter(helper => helper.parent)
+      .map(helper => ({ helper, parent: helper.parent }));
+    detached.forEach(({ helper, parent }) => parent.remove(helper));
+    const bounds = new THREE.Box3().setFromObject(root);
+    detached.forEach(({ helper, parent }) => parent.add(helper));
+    return bounds;
+  };
   const [robotReady, setRobotReady] = useState(0);
   const [meshRevision, setMeshRevision] = useState(0);
 
@@ -399,7 +411,7 @@ export default function RobotViewport({
       const orbit = orbitRef.current;
       if (!robot || !camera || !orbit) return;
       robot.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(robot);
+      const bounds = measureRobotBounds(robot);
       if (bounds.isEmpty()) return;
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
@@ -421,9 +433,10 @@ export default function RobotViewport({
     const fitIfNeeded = () => {
       // 只有真正导入了新模型（fitSignal 变化）才自动对焦；
       // 编辑质量或关节参数导致的重新解析会保留当前视角。
-      if (fitted || fittedSignalRef.current === fitSignal) return;
+      if (fitted || (fittedSignalRef.current === fitSignal && fittedCameraRef.current === cameraRef.current)) return;
       fitted = true;
       fittedSignalRef.current = fitSignal;
+      fittedCameraRef.current = cameraRef.current;
       fitCamera();
     };
 
@@ -534,7 +547,7 @@ export default function RobotViewport({
 
   useEffect(() => {
     if (!resetSignal || !robotRef.current || !cameraRef.current || !orbitRef.current) return;
-    const bounds = new THREE.Box3().setFromObject(robotRef.current);
+    const bounds = measureRobotBounds(robotRef.current);
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const radius = Math.max(size.length() * 0.55, 0.8);

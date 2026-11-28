@@ -75,28 +75,19 @@ npm run build
 
 构建完成后 `scripts/inline-build.mjs` 会把 JS/CSS 内联进 HTML，生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
 
-### 桌面版（Electron）
+### 桌面版（WebView2）
 
-仓库带了一个 Electron 壳，把 `dist` 装进 1440×900 的原生窗口；导出修改包时会走系统保存对话框。
+Windows 10/11 自带 .NET Framework 4.8 和 WebView2 Runtime，直接双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe` 即可。窗口使用系统 WebView2，不需要 Node、Electron 或本地服务器。
 
-```bash
-npm ci
-npm run build
-npm run app          # 直接打开桌面窗口
+从源码重新构建桌面版：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 ```
 
-生成安装包和便携版：
+脚本会构建 `dist`、编译 `desktop/Program.cs`，把 exe、WebView2 DLL 和 `dist` 一起放进 `release/URDF-Inspector-WebView2/`，并生成对应的 zip。
 
-```bash
-npm run app:build
-```
-
-产物在 `release/`：
-
-- `URDF Inspector Setup 0.1.0.exe`：NSIS 安装版
-- `URDF-Inspector-0.1.0-portable.exe`：免安装便携版
-
-安装包没有代码签名，Windows 首次运行可能提示 SmartScreen；选择「更多信息 → 仍要运行」即可。
+如果系统缺少 WebView2 Runtime，安装 Microsoft Edge WebView2 Runtime 即可；Windows 11 默认已包含。
 
 ## 检查项
 
@@ -141,7 +132,8 @@ src/
 ├── styles.css
 └── main.jsx
 scripts/inline-build.mjs        构建后内联成单文件
-electron/main.cjs               Electron 桌面壳
+scripts/build-desktop.ps1       构建 WebView2 桌面版
+desktop/Program.cs              WebView2 窗口宿主
 build/icon.ico                  应用图标
 dist/URDF_Inspector.html        自包含构建产物
 ```
