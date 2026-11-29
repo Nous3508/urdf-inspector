@@ -24,6 +24,11 @@ const scriptMatch = html.match(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/i)
 if (!scriptMatch) throw new Error('[inline-build] 没有找到带 src 的 script 标签，无法生成自包含页面。');
 
 const scriptSource = await readFile(distFile(scriptMatch[1]), 'utf8');
+// 普通脚本不支持 import.meta；构建产物里 Vite 的 asset helper 和 Emscripten
+// 会用到它。运行时不依赖 import.meta.resolve，WASM 也通过 wasmBinary 传入。
+const classicSource = scriptSource
+  .replace(/import\.meta\.resolve/g, 'void 0')
+  .replace(/import\.meta\.url/g, 'document.baseURI');
 // 普通脚本不支持 import/export 语法；当前应用只有一个入口，正常情况下不会出现。
 if (/^\s*(import|export)\b/m.test(scriptSource)) {
   throw new Error('[inline-build] 构建结果包含模块语法，无法内联为普通脚本。');
@@ -34,7 +39,7 @@ if (/^\s*(import|export)\b/m.test(scriptSource)) {
 // 普通脚本会在解析到标签时立即执行，因此必须放到 </body> 之前，
 // 否则执行时 #root 还没有被解析出来。
 html = html.replace(scriptMatch[0], () => {
-  const tag = `<script>\n(function () {\n${escapeForScript(scriptSource)}\n})();\n</script>\n  `;
+  const tag = `<script>\n(function () {\n${escapeForScript(classicSource)}\n})();\n</script>\n  `;
   return tag;
 });
 if (!html.includes('<script>')) throw new Error('[inline-build] 脚本内联失败。');

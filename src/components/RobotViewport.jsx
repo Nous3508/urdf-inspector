@@ -82,6 +82,7 @@ function disposeObject(root) {
 
 export default function RobotViewport({
   urdfText,
+  previewObject = null,
   urdfPath,
   assetPaths,
   assetUrls,
@@ -106,6 +107,8 @@ export default function RobotViewport({
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const robotRef = useRef(null);
+  const previewRef = useRef(null);
+  const previewFitRef = useRef(null);
   const orbitRef = useRef(null);
   const cameraRef = useRef(null);
   const frameRef = useRef(null);
@@ -324,7 +327,15 @@ export default function RobotViewport({
 
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!scene || !urdfText || !rendererRef.current) return undefined;
+    if (!scene || !rendererRef.current) return undefined;
+    if (!urdfText) {
+      if (robotRef.current) {
+        scene.remove(robotRef.current);
+        disposeObject(robotRef.current);
+        robotRef.current = null;
+      }
+      return undefined;
+    }
     if (robotRef.current) {
       scene.remove(robotRef.current);
       disposeObject(robotRef.current);
@@ -538,6 +549,7 @@ export default function RobotViewport({
   useEffect(() => {
     const robot = robotRef.current;
     if (robot) applyRenderMode(robot, renderMode);
+    if (previewRef.current) applyRenderMode(previewRef.current, renderMode);
     const grid = sceneRef.current?.getObjectByName('helper-grid');
     const axes = sceneRef.current?.getObjectByName('helper-axes');
     if (grid) grid.visible = showGrid;
@@ -546,7 +558,51 @@ export default function RobotViewport({
   }, [renderMode, showGrid, showAxes]);
 
   useEffect(() => {
-    if (!resetSignal || !robotRef.current || !cameraRef.current || !orbitRef.current) return;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    const orbit = orbitRef.current;
+    if (!scene || !camera || !orbit || !previewObject) return undefined;
+    if (robotRef.current) {
+      scene.remove(robotRef.current);
+      disposeObject(robotRef.current);
+      robotRef.current = null;
+    }
+    previewObject.updateMatrixWorld(true);
+    scene.add(previewObject);
+    previewRef.current = previewObject;
+    const fit = () => {
+      const bounds = new THREE.Box3().setFromObject(previewObject);
+      if (bounds.isEmpty()) return;
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const radius = Math.max(size.length() * 0.55, 0.05);
+      camera.up.set(0, 0, 1);
+      camera.position.copy(center).add(new THREE.Vector3(radius * 0.18, radius * 2.25, radius * 0.18));
+      camera.near = Math.max(radius / 100, 0.001);
+      camera.far = Math.max(radius * 100, 100);
+      camera.lookAt(center);
+      camera.updateProjectionMatrix();
+      orbit.target.copy(center);
+      orbit.update();
+    };
+    previewFitRef.current = fit;
+    fit();
+    applyRenderMode(previewObject, renderMode);
+    return () => {
+      scene.remove(previewObject);
+      if (previewRef.current === previewObject) previewRef.current = null;
+      previewFitRef.current = null;
+      disposeObject(previewObject);
+    };
+  }, [previewObject]);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    if (previewRef.current && cameraRef.current && orbitRef.current) {
+      previewFitRef.current?.();
+      return;
+    }
+    if (!robotRef.current || !cameraRef.current || !orbitRef.current) return;
     const bounds = measureRobotBounds(robotRef.current);
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());

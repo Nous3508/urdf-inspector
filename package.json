@@ -1,7 +1,7 @@
 {
   "name": "urdf-inspector",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.2.0",
   "type": "module",
   "description": "本地优先的 URDF 验证与三维检查工作台",
   "engines": {
@@ -15,16 +15,16 @@
     "test:smoke": "node scripts/smoke-test.mjs",
     "test": "npm run test:smoke"
   },
-  "dependencies": {},
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",
-    "vite": "8.3.8",
     "jszip": "3.10.2",
     "lucide-react": "1.81.0",
+    "occt-import-js": "^0.0.23",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
-    "urdf-loader": "0.13.1"
+    "urdf-loader": "0.13.1",
+    "vite": "8.3.8"
   },
   "author": "Nous",
   "license": "MIT"

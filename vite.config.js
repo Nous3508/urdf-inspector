@@ -3,11 +3,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const packageJson = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const occtWasmBase64 = readFileSync(new URL('./node_modules/occt-import-js/dist/occt-import-js.wasm', import.meta.url)).toString('base64');
 
 export default defineConfig({
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
+    __OCCT_WASM_BASE64__: JSON.stringify(occtWasmBase64),
   },
   // 相对路径，便于 dist 产物放在任意子目录。
   base: './',
@@ -17,7 +19,7 @@ export default defineConfig({
     modulePreload: false,
     cssCodeSplit: false,
     // 单文件交付本身就是 1 MB 级别，这个警告没有意义。
-    chunkSizeWarningLimit: 1500,
+    chunkSizeWarningLimit: 12000,
     rolldownOptions: {
       output: {
         codeSplitting: false,

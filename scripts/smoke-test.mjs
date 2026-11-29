@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixture = path.join(root, 'tests', 'fixtures', 'bad.urdf');
+const stlFixture = path.join(root, 'tests', 'fixtures', 'sample.stl');
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const pagePath = path.join(root, 'dist', 'index.html');
 
@@ -113,7 +114,7 @@ try {
 
   await send('Runtime.enable');
   await send('DOM.enable');
-  await waitFor("!!document.querySelector('canvas') || !!document.querySelector('.viewport-fatal')", 5000);
+  await waitFor("!!document.querySelector('canvas') || !!document.querySelector('.viewport-fatal')", 20000);
   await sleep(300);
 
   const shell = JSON.parse(await evaluate(`JSON.stringify({
@@ -182,6 +183,19 @@ try {
   const effort = await evaluate("[...document.querySelectorAll('.settings-field select')].map(node => node.value).join(',')");
   assert(effort.includes('high'), '默认思考强度不是 high：' + effort);
   console.log('PASS 联网服务：DuckDuckGo 默认 / DeepSeek 可切换 / 思考强度 high');
+
+  await evaluate("document.querySelector('.settings-topbar .settings-back')?.click()");
+  await sleep(300);
+  const documentNode2 = await send('DOM.getDocument', { depth: -1 });
+  const modelInput = await send('DOM.querySelector', { nodeId: documentNode2.result.root.nodeId, selector: 'input[accept*=".stl"]' });
+  assert(modelInput.result?.nodeId, '找不到单文件模型输入');
+  await send('DOM.setFileInputFiles', { nodeId: modelInput.result.nodeId, files: [stlFixture] });
+  await waitFor("!!document.querySelector('.preview-panel')", 15000);
+  const preview = await evaluate("document.querySelector('.preview-panel')?.innerText || ''");
+  assert(preview.includes('sample.stl'), '预览面板没有文件名：' + preview);
+  assert(preview.includes('TRIANGLES'), '预览面板缺少三角形统计');
+  assert(await evaluate("!!document.querySelector('canvas')"), '单文件预览没有画布');
+  console.log('PASS 单文件 STL 预览');
 
   console.log('SMOKE OK');
 } catch (error) {

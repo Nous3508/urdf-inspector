@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 — 2026-11-29
+
+### 新增
+
+- 单文件模型预览：STL / STEP / STP / OBJ / PLY / GLB / GLTF / DAE / 3MF，无需 URDF 包
+- 拖拽建模文件到三维视口，或点顶栏「打开模型」
+- 预览模式显示网格数、三角形数、原始尺寸，支持归一化居中、重置视角、渲染模式和视图开关
+- STEP/STP 通过 occt-import-js（OpenCascade WASM）解析，其余格式走 Three.js loader
+- 单文件预览下隐藏 URDF 关节/Link/诊断面板，避免误导
+
+### 说明
+
+- 首次解析 STEP 需要编译 OCCT WASM，会慢一两秒
+- 为支持 STP，单文件 HTML 体积增至约 11 MB；桌面 zip 仍是一次性下载
+- OCCT 相关许可证随桌面包提供
+
 ## 0.1.3 — 2026-11-28
 
 ### 新增

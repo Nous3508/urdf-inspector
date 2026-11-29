@@ -27,6 +27,8 @@ Copy-Item 'desktop\lib\WebView2Loader.dll' $outDir
 Copy-Item 'desktop\lib\WEBVIEW2_LICENSE.txt' $outDir
 Copy-Item 'build\icon.ico' $outDir 
 Copy-Item 'LICENSE' $outDir
+Copy-Item 'node_modules\occt-import-js\dist\license.occt-import-js.txt' $outDir
+Copy-Item 'node_modules\occt-import-js\dist\license.occt.txt' $outDir
 
 $readme = @"
 URDF Inspector $version（WebView2 桌面版）
@@ -39,7 +41,7 @@ URDF Inspector $version（WebView2 桌面版）
 - WebView2 Runtime（Windows 11 和较新的 Windows 10 自带；缺失时安装 Microsoft Edge WebView2 Runtime）
 
 数据目录：%LOCALAPPDATA%\URDFInspector（不可写时回退到 exe 同目录 user-data）
-许可证：MIT（见 LICENSE）
+许可证：MIT（见 LICENSE）；STEP 解析使用 occt-import-js / OpenCascade，许可证见 license.occt-import-js.txt 与 license.occt.txt
 "@
 Set-Content -Path (Join-Path $outDir 'README.txt') -Value $readme -Encoding UTF8
 
