@@ -109,6 +109,8 @@ export default function RobotViewport({
   const robotRef = useRef(null);
   const previewRef = useRef(null);
   const previewFitRef = useRef(null);
+  const robotFitRef = useRef(null);
+  const userInteractedRef = useRef(false);
   const orbitRef = useRef(null);
   const cameraRef = useRef(null);
   const frameRef = useRef(null);
@@ -122,14 +124,19 @@ export default function RobotViewport({
   const [fatal, setFatal] = useState('');
 
   const measureRobotBounds = root => {
-    // Link 坐标轴是不可见辅助对象，长度固定为 1；算包围盒时先摘掉，否则会把相机目标推偏。
-    const detached = [...linkAxesRef.current.values()]
-      .filter(helper => helper.parent)
-      .map(helper => ({ helper, parent: helper.parent }));
-    detached.forEach(({ helper, parent }) => parent.remove(helper));
-    const bounds = new THREE.Box3().setFromObject(root);
-    detached.forEach(({ helper, parent }) => parent.add(helper));
-    return bounds;
+    // 只统计可见网格的几何包围盒，避免把坐标轴、辅助线或空对象算进去。
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3();
+    const meshBox = new THREE.Box3();
+    root.traverse(object => {
+      if (!object.isMesh || object.visible === false || !object.geometry) return;
+      if (!object.geometry.attributes?.position?.count) return;
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      if (!object.geometry.boundingBox) return;
+      meshBox.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld);
+      bounds.union(meshBox);
+    });
+    return bounds.isEmpty() ? new THREE.Box3().setFromObject(root) : bounds;
   };
   const [robotReady, setRobotReady] = useState(0);
   const [meshRevision, setMeshRevision] = useState(0);
@@ -240,6 +247,8 @@ export default function RobotViewport({
     // Middle-button rotation matches the common SolidWorks interaction.
     orbit.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
     orbit.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+    const markInteraction = () => { userInteractedRef.current = true; };
+    orbit.addEventListener('start', markInteraction);
     // 空场景时把观察点放在原点附近，模型加载后会由 fitCamera 重新居中。
     orbit.target.set(0, 0, 0.4);
     orbitRef.current = orbit;
@@ -297,6 +306,7 @@ export default function RobotViewport({
     return () => {
       cancelAnimationFrame(frameRef.current);
       resizeObserver.disconnect();
+      orbit.removeEventListener('start', markInteraction);
       orbit.dispose();
       renderer.dispose();
       rendererRef.current = null;
@@ -349,7 +359,6 @@ export default function RobotViewport({
     loader.parseCollision = false;
     let loadedMeshes = 0;
     let failedMeshes = 0;
-    let fitted = false;
     let disposed = false;
     onMeshStatus?.({ expected: expectedMeshCount, loaded: 0, failed: 0, pending: expectedMeshCount });
     const finishMesh = (path, assetPath, object, error) => {
@@ -378,7 +387,7 @@ export default function RobotViewport({
       if (loadedMeshes + failedMeshes >= expectedMeshCount) {
         setMeshRevision(value => value + 1);
         requestAnimationFrame(() => {
-          if (!disposed && !fitted) fitIfNeeded();
+          if (!disposed && isNewImport) applyFit();
         });
       }
     };
@@ -420,36 +429,46 @@ export default function RobotViewport({
       const robot = robotRef.current;
       const camera = cameraRef.current;
       const orbit = orbitRef.current;
-      if (!robot || !camera || !orbit) return;
+      if (!robot || !camera || !orbit) return false;
       robot.updateMatrixWorld(true);
       const bounds = measureRobotBounds(robot);
-      if (bounds.isEmpty()) return;
+      if (bounds.isEmpty()) return false;
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
-      const radius = Math.max(size.length() * 0.55, 0.8);
-      const linkAxisSize = Math.max(radius * 0.12, 0.04);
+      const sphereRadius = Math.max(size.length() / 2, 0.01);
+      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+      const aspect = camera.aspect || 1;
+      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect);
+      const limitingFov = Math.min(verticalFov, horizontalFov);
+      // 包围球完整进入视锥所需的距离；1.12 留一点边距。
+      const distance = sphereRadius / Math.sin(limitingFov / 2) * 1.12;
+      const direction = new THREE.Vector3(0.12, 1, 0.12).normalize();
+      const linkAxisSize = Math.max(sphereRadius * 0.12, 0.02);
       linkAxesRef.current.forEach(helper => helper.scale.setScalar(linkAxisSize));
       camera.up.set(0, 0, 1);
-      // Keep URDF coordinates unchanged. The initial view looks toward +Y,
-      // with X horizontal and Z vertical on screen.
-      camera.position.copy(center).add(new THREE.Vector3(radius * 0.18, radius * 2.25, radius * 0.18));
-      camera.near = Math.max(radius / 100, 0.001);
-      camera.far = Math.max(radius * 100, 100);
+      camera.position.copy(center).addScaledVector(direction, distance);
+      camera.near = Math.max(distance - sphereRadius * 1.5, 0.001);
+      camera.far = Math.max(distance + sphereRadius * 3, 100);
       camera.lookAt(center);
       camera.updateProjectionMatrix();
       orbit.target.copy(center);
+      orbit.minDistance = Math.max(sphereRadius / 100, 0.001);
+      orbit.maxDistance = Math.max(distance * 8, 1);
       orbit.update();
+      return true;
     };
 
-    const fitIfNeeded = () => {
-      // 只有真正导入了新模型（fitSignal 变化）才自动对焦；
-      // 编辑质量或关节参数导致的重新解析会保留当前视角。
-      if (fitted || (fittedSignalRef.current === fitSignal && fittedCameraRef.current === cameraRef.current)) return;
-      fitted = true;
-      fittedSignalRef.current = fitSignal;
-      fittedCameraRef.current = cameraRef.current;
-      fitCamera();
+    const isNewImport = fittedSignalRef.current !== fitSignal || fittedCameraRef.current !== cameraRef.current;
+    if (isNewImport) userInteractedRef.current = false;
+    const fitTimers = [];
+    const applyFit = () => {
+      if (disposed || userInteractedRef.current) return;
+      if (fitCamera()) {
+        fittedSignalRef.current = fitSignal;
+        fittedCameraRef.current = cameraRef.current;
+      }
     };
+    robotFitRef.current = fitCamera;
 
     let robot;
     try {
@@ -480,7 +499,12 @@ export default function RobotViewport({
     });
     scene.add(robot);
     applyRenderMode(robot, renderMode);
-    if (expectedMeshCount === 0) fitIfNeeded();
+    if (isNewImport) {
+      // expectedMeshCount 有时拿不到（例如 XACRO 或路径没被计入），
+      // 先延迟一次对焦；网格晚到时还有一次 1.2 秒后的兜底。
+      if (expectedMeshCount === 0) fitTimers.push(setTimeout(applyFit, 250));
+      fitTimers.push(setTimeout(applyFit, 1200));
+    }
     onLoad?.(robot);
 
     const syncValues = () => {
@@ -491,6 +515,8 @@ export default function RobotViewport({
     syncValues();
     return () => {
       disposed = true;
+      fitTimers.forEach(timer => clearTimeout(timer));
+      if (robotFitRef.current === fitCamera) robotFitRef.current = null;
       if (robotRef.current === robot) {
         scene.remove(robot);
         disposeObject(robot);
@@ -575,14 +601,21 @@ export default function RobotViewport({
       if (bounds.isEmpty()) return;
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
-      const radius = Math.max(size.length() * 0.55, 0.05);
+      const sphereRadius = Math.max(size.length() / 2, 0.01);
+      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+      const aspect = camera.aspect || 1;
+      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect);
+      const distance = sphereRadius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.12;
+      const direction = new THREE.Vector3(0.12, 1, 0.12).normalize();
       camera.up.set(0, 0, 1);
-      camera.position.copy(center).add(new THREE.Vector3(radius * 0.18, radius * 2.25, radius * 0.18));
-      camera.near = Math.max(radius / 100, 0.001);
-      camera.far = Math.max(radius * 100, 100);
+      camera.position.copy(center).addScaledVector(direction, distance);
+      camera.near = Math.max(distance - sphereRadius * 1.5, 0.001);
+      camera.far = Math.max(distance + sphereRadius * 3, 100);
       camera.lookAt(center);
       camera.updateProjectionMatrix();
       orbit.target.copy(center);
+      orbit.minDistance = Math.max(sphereRadius / 100, 0.001);
+      orbit.maxDistance = Math.max(distance * 8, 1);
       orbit.update();
     };
     previewFitRef.current = fit;
@@ -602,16 +635,7 @@ export default function RobotViewport({
       previewFitRef.current?.();
       return;
     }
-    if (!robotRef.current || !cameraRef.current || !orbitRef.current) return;
-    const bounds = measureRobotBounds(robotRef.current);
-    const center = bounds.getCenter(new THREE.Vector3());
-    const size = bounds.getSize(new THREE.Vector3());
-    const radius = Math.max(size.length() * 0.55, 0.8);
-    cameraRef.current.up.set(0, 0, 1);
-    cameraRef.current.position.copy(center).add(new THREE.Vector3(radius * 0.18, radius * 2.25, radius * 0.18));
-    cameraRef.current.lookAt(center);
-    orbitRef.current.target.copy(center);
-    orbitRef.current.update();
+    robotFitRef.current?.();
   }, [resetSignal]);
 
   return <div className="viewport-shell" ref={mountRef}>{fatal && <div className="viewport-fatal"><strong>三维视图不可用</strong><span>{fatal}</span></div>}</div>;
