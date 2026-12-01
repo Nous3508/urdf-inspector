@@ -243,6 +243,13 @@ button, select, input { white-space: nowrap; }
 .preview-rail span { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 9px; }
 :root[data-theme='light'] .preview-loading, :root[data-theme='light'] .preview-error { background: rgba(255,255,255,.95); }
 :root[data-theme='light'] .viewport-drop-overlay { background: rgba(245,248,250,.9); }
+.drop-zone-folder { margin-top: 2px; padding: 6px 8px; border: 1px solid rgba(96,150,248,.3); border-radius: 6px; color: var(--teal); background: rgba(96,150,248,.08); font-size: 9px; }
+.drop-zone-folder:hover { background: rgba(96,150,248,.16); }
+.package-hint { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid rgba(229,181,103,.35); border-radius: 8px; background: rgba(229,181,103,.08); color: var(--text); font-size: 11px; }
+.package-hint > span { flex: 1; color: var(--muted); line-height: 1.55; }
+.package-hint code { color: var(--text); font-family: 'DM Mono', monospace; font-size: 10px; }
+.package-hint .primary-button, .package-hint .settings-back { padding: 7px 10px; font-size: 10px; }
+:root[data-theme='light'] .package-hint { background: rgba(229,181,103,.14); }
 :root[data-theme='light'] .diagnostic-copy span, :root[data-theme='light'] .success-row { color: #4E7A72; }
 :root[data-theme='light'] .chat-message p, :root[data-theme='light'] .api-settings, :root[data-theme='light'] .joint-meta { color: #626872; }
 

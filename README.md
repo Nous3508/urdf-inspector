@@ -31,6 +31,7 @@ Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-i
 ## 功能
 
 - 导入 `.zip`、`.urdf`、`.xacro`，自动在压缩包里找 URDF 和网格
+- 已解压的 URDF 包可以直接选文件夹导入；单开 URDF 时会提示缺失的网格数量
 - 单文件预览：把 STL / STEP / STP / OBJ / PLY / GLB / GLTF / DAE / 3MF 拖进模型窗口，不需要 URDF 包
 - 支持 STL、DAE、OBJ、GLB、GLTF
 - 关节滑块驱动模型：revolute 显示角度，prismatic 显示位移，fixed 不显示滑块
@@ -50,6 +51,21 @@ Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-i
 不需要 URDF：把 `.stl`、`.stp`、`.step`、`.obj`、`.ply`、`.glb`、`.gltf`、`.dae` 或 `.3mf` 直接拖进三维视口，或点顶栏「打开模型」。模型会按最大尺寸归一化居中，右侧显示网格数、三角形数和原始尺寸；视角、网格、坐标轴和渲染模式仍可用。
 
 STEP/STP 使用 OpenCascade（通过 `occt-import-js` WASM）解析，第一次解析会多等一两秒；其余格式走 Three.js loader。单文件预览不经过 URDF 检查，也不会生成诊断或导出修改包。
+
+## 直接打开 URDF / 已解压包
+
+浏览器不会在选中单个 `.urdf` 时把同目录的网格一起交出来。如果 URDF 用 `package://urdf/meshes/...` 引用网格，页面会显示「缺少 N 个网格引用」并给出「选择包根目录」按钮。
+
+选择的目录应该是包含 `meshes/` 的那一层，例如：
+
+```text
+F:\资料\茶叶整车\urdf\        ← 选这一层
+├── meshes\
+├── urdf\urdf.urdf
+└── package.xml
+```
+
+不要只选 `F:\资料\茶叶整车\urdf\urdf`，那一层只有 URDF 文件。也可以直接点顶栏「导入文件夹」。
 
 ## 截图
 

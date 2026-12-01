@@ -19,6 +19,26 @@ export async function readInputFile(file) {
   return { files, urdfPaths, preferredUrdf: preferred };
 }
 
+export async function readFolderFiles(fileList, currentUrdfPath = '') {
+  const files = new Map();
+  let totalSize = 0;
+  for (const file of fileList) {
+    const path = normalizePath(file.webkitRelativePath || file.name);
+    files.set(path, new Uint8Array(await file.arrayBuffer()));
+    totalSize += file.size;
+  }
+  const urdfPaths = [...files.keys()].filter(path => /\.(urdf|xacro)$/i.test(path));
+  if (!urdfPaths.length) throw new Error('文件夹中没有找到 .urdf 或 .xacro 文件。');
+  const current = normalizePath(currentUrdfPath).toLowerCase();
+  const currentName = current.split('/').pop();
+  const preferred = (current && urdfPaths.find(path => {
+    const lower = path.toLowerCase();
+    return lower === current || lower.endsWith(`/${current}`) || (currentName && lower.endsWith(`/${currentName}`));
+  })) || urdfPaths.find(path => /(^|\/)urdf(\/|$)/i.test(path)) || urdfPaths.find(path => /robot|model|description/i.test(path)) || urdfPaths[0];
+  const folderName = fileList[0]?.webkitRelativePath?.split('/')[0] || '';
+  return { files, urdfPaths, preferredUrdf: preferred, totalSize, folderName };
+}
+
 export function buildAssetUrls(files) {
   const urls = new Map();
   for (const [path, data] of files) {

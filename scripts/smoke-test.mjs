@@ -197,6 +197,28 @@ try {
   assert(await evaluate("!!document.querySelector('canvas')"), '单文件预览没有画布');
   console.log('PASS 单文件 STL 预览');
 
+  const folderUrdf = '<robot name="Folder Smoke"><link name="base_link"><visual><geometry><mesh filename="package://pkg/meshes/sample.STL" /></geometry></visual></link></robot>';
+  const folderUrdfB64 = Buffer.from(folderUrdf).toString('base64');
+  const stlB64 = readFileSync(stlFixture).toString('base64');
+  const folderResult = await evaluate(`(async () => {
+    const decode = value => Uint8Array.from(atob(value), character => character.charCodeAt(0));
+    const urdfFile = new File([decode('${folderUrdfB64}')], 'model.urdf', { type: 'application/xml' });
+    const stlFile = new File([decode('${stlB64}')], 'sample.STL', { type: 'model/stl' });
+    Object.defineProperty(urdfFile, 'webkitRelativePath', { value: 'pkg/urdf/model.urdf' });
+    Object.defineProperty(stlFile, 'webkitRelativePath', { value: 'pkg/meshes/sample.STL' });
+    const transfer = new DataTransfer();
+    transfer.items.add(urdfFile);
+    transfer.items.add(stlFile);
+    const input = document.querySelector('input[webkitdirectory]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return input.files.length;
+  })()`);
+  assert(folderResult === 2, '文件夹输入没有接收文件');
+  await waitFor("document.querySelector('.workspace-head h1')?.innerText === 'Folder Smoke'", 15000);
+  assert(!(await evaluate("!!document.querySelector('.package-hint')")), '文件夹导入后仍然提示缺少网格');
+  console.log('PASS 文件夹导入：package:// 路径');
+
   console.log('SMOKE OK');
 } catch (error) {
   console.error('SMOKE FAILED:', error.message);

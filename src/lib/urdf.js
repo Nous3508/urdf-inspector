@@ -70,17 +70,28 @@ function meshReference(link) {
 }
 
 export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
+  const failureReport = (document, code, message) => ({
+    ok: false,
+    document,
+    robotName: '',
+    links: [],
+    joints: [],
+    roots: [],
+    massTotal: 0,
+    issues: [{ severity: 'error', code, message }],
+    unresolvedMeshes: [],
+  });
   const parser = new DOMParser();
   const document = parser.parseFromString(xmlText, 'application/xml');
   const parserError = document.querySelector('parsererror');
   const issues = [];
   if (parserError) {
-    return { ok: false, document, robotName: '', links: [], joints: [], issues: [{ severity: 'error', code: 'XML_PARSE', message: parserError.textContent.trim() }] };
+    return failureReport(document, 'XML_PARSE', parserError.textContent.trim());
   }
 
   const robot = document.documentElement;
   if (!robot || robot.tagName.toLowerCase() !== 'robot') {
-    return { ok: false, document, robotName: '', links: [], joints: [], issues: [{ severity: 'error', code: 'ROOT_MISSING', message: '根元素必须是 <robot>。' }] };
+    return failureReport(document, 'ROOT_MISSING', '根元素必须是 <robot>。');
   }
 
   const robotName = robot.getAttribute('name') || 'unnamed_robot';

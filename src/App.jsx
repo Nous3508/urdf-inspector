@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, ExternalLink, Eye, EyeOff, FileArchive, FileCode2, Gauge, Grid3X3, Info, Layers3, Link2, Maximize2, Minimize2, Moon, Play, RefreshCw, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, Wifi, WifiOff, X, Zap } from 'lucide-react';
+import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, ExternalLink, Eye, EyeOff, FileArchive, FileCode2, FolderOpen, Gauge, Grid3X3, Info, Layers3, Link2, Maximize2, Minimize2, Moon, Play, RefreshCw, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, Wifi, WifiOff, X, Zap } from 'lucide-react';
 import RobotViewport from './components/RobotViewport';
 import Markdown from './lib/markdown';
-import { buildAssetUrls, decodeText, readInputFile, revokeAssetUrls } from './lib/archive';
+import { buildAssetUrls, decodeText, readFolderFiles, readInputFile, revokeAssetUrls } from './lib/archive';
 import { loadModelFile, MODEL_EXTENSIONS } from './lib/model-file';
-import { defaultJointRange, formatJointValue, parseUrdf, updateUrdfJoint, updateUrdfLinkMass } from './lib/urdf';
+import { defaultJointRange, formatJointValue, parseUrdf, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass } from './lib/urdf';
 import JSZip from 'jszip';
 
 const DEMO_URDF = `<?xml version="1.0"?>
@@ -371,7 +371,7 @@ function Diagnostics({ report, onRun, meshStatus }) {
   return <div className="diagnostics-panel">
     <div className="panel-title-row"><SectionHeading icon={Gauge} title="诊断结果" detail="结构与参数静态检查" /><button className="icon-button" onClick={onRun} title="重新检查"><RotateCcw size={15} /></button></div>
     {!report ? <div className="empty-state compact"><Sparkles size={24} /><p>导入 URDF 后开始检查</p></div> : <>
-      <div className="diagnostic-summary"><div className={`score-ring ${errors.length ? 'bad' : warnings.length ? 'warn' : 'good'}`}><strong>{errors.length ? '需修复' : warnings.length ? '可改进' : meshStatus?.pending ? '加载中' : '通过'}</strong><span>{errors.length ? `${errors.length} error` : `${warnings.length} warning`}</span></div><div className="diagnostic-copy"><strong>{errors.length ? '发现结构性问题' : warnings.length ? '模型可以加载' : meshStatus?.pending ? '正在加载网格资源' : 'URDF 配置完整'}</strong><span>{report.links.length} links · {report.joints.length} joints · {report.massTotal.toFixed(3)} kg</span>{meshStatus?.expected > 0 && <em className="mesh-status">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ` · ${meshStatus.failed} failed` : ''}</em>}</div></div>
+      <div className="diagnostic-summary"><div className={`score-ring ${errors.length ? 'bad' : warnings.length ? 'warn' : 'good'}`}><strong>{errors.length ? '需修复' : warnings.length ? '可改进' : meshStatus?.pending ? '加载中' : '通过'}</strong><span>{errors.length ? `${errors.length} error` : `${warnings.length} warning`}</span></div><div className="diagnostic-copy"><strong>{errors.length ? '发现结构性问题' : warnings.length ? '模型可以加载' : meshStatus?.pending ? '正在加载网格资源' : 'URDF 配置完整'}</strong><span>{report.links.length} links · {report.joints.length} joints · {report.massTotal?.toFixed(3) ?? '—'} kg</span>{meshStatus?.expected > 0 && <em className="mesh-status">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ` · ${meshStatus.failed} failed` : ''}</em>}</div></div>
       {report.issues.length === 0 ? <div className="success-row"><CheckCircle2 size={15} />未发现静态配置问题</div> : <div className="issue-list">{report.issues.map((issue, index) => { const Meta = severityMeta[issue.severity] || severityMeta.warning; const Icon = Meta.icon; return <div className={`issue-row ${Meta.className}`} key={`${issue.code}-${index}`}><Icon size={14} /><div><strong>{Meta.label} · {issue.code}</strong><p>{issue.message}</p></div></div>; })}</div>}
     </>}
   </div>;
@@ -616,6 +616,8 @@ function reportText(report) {
 export default function App() {
   const inputRef = useRef(null);
   const modelInputRef = useRef(null);
+  const folderInputRef = useRef(null);
+  const [folderHint, setFolderHint] = useState(0);
   const [previewModel, setPreviewModel] = useState(null);
   const [previewStatus, setPreviewStatus] = useState('');
   const [previewError, setPreviewError] = useState('');
@@ -789,6 +791,17 @@ export default function App() {
     setNotice(`${parsed.ok ? '模型已加载并通过静态检查' : '模型已加载，请查看诊断结果'} · ${parsed.links.length} links / ${parsed.joints.length} joints`);
   }, []);
 
+  const countMissingAssets = (text, path, files) => {
+    const references = [...String(text).matchAll(/filename=["']([^"']+)["']/gi)].map(match => match[1]);
+    const paths = [...files.keys()];
+    const missing = new Set();
+    references.forEach(reference => {
+      const resolved = resolveAssetPath(path, reference, paths).toLowerCase();
+      if (!paths.some(candidate => candidate.toLowerCase() === resolved)) missing.add(resolved);
+    });
+    return missing.size;
+  };
+
   const importFile = async file => {
     if (!file) return;
     setPreviewModel(null); setPreviewStatus(''); setPreviewError('');
@@ -796,8 +809,28 @@ export default function App() {
     try {
       const result = await readInputFile(file); setProgress(42);
       const text = decodeText(result.files.get(result.preferredUrdf));
+      const isZip = file.name.toLowerCase().endsWith('.zip');
+      setFolderHint(isZip ? 0 : countMissingAssets(text, result.preferredUrdf, result.files));
       loadParsed(text, result.preferredUrdf, result.files, { fileName: file.name, fileSize: file.size });
     } catch (error) { setNotice(error.message); setProgress(0); }
+  };
+
+  const importFolder = async fileList => {
+    if (!fileList?.length) return;
+    setPreviewModel(null); setPreviewStatus(''); setPreviewError('');
+    setNotice('正在读取模型包文件夹…'); setProgress(10);
+    try {
+      const result = await readFolderFiles(fileList, urdfPath);
+      const text = decodeText(result.files.get(result.preferredUrdf));
+      setFolderHint(countMissingAssets(text, result.preferredUrdf, result.files));
+      loadParsed(text, result.preferredUrdf, result.files, {
+        fileName: result.folderName || result.preferredUrdf,
+        fileSize: result.totalSize,
+      });
+    } catch (error) {
+      setNotice(error.message);
+      setProgress(0);
+    }
   };
 
   const openModelFile = async file => {
@@ -814,6 +847,7 @@ export default function App() {
     setPreviewModel(null);
     setPreviewError('');
     setPreviewStatus('准备读取模型…');
+    setFolderHint(0);
     setUrdfText(''); setUrdfPath(''); setReport(null); setWorkspace(null); setJointValues({}); setSelectedJoint('');
     setProgress(0); setDirty(false);
     setNotice(`正在解析 ${file.name}`);
@@ -844,7 +878,7 @@ export default function App() {
   };
 
   const loadDemo = () => {
-    setPreviewModel(null); setPreviewStatus(''); setPreviewError('');
+    setPreviewModel(null); setPreviewStatus(''); setPreviewError(''); setFolderHint(0);
     const files = new Map([['demo.urdf', new TextEncoder().encode(DEMO_URDF)] ]);
     loadParsed(DEMO_URDF, 'demo.urdf', files, { fileName: '内置演示模型', fileSize: new TextEncoder().encode(DEMO_URDF).length });
   };
@@ -927,11 +961,11 @@ export default function App() {
       onBack={() => setShowSettings(false)}
     /></div>}
     <div className={`app-shell theme-${theme}`} aria-hidden={showSettings || undefined}>
-    <header className="topbar"><div className="brand"><div className="brand-mark"><Box size={18} /></div><div><strong>URDF <span>INSPECTOR</span></strong><small>Robot description validation studio · Nous</small></div></div><div className="top-actions"><span className={`status-indicator ${dirty ? 'warning' : report?.issues.some(issue => issue.severity === 'error') ? 'danger' : 'ready'}`} title={dirty ? '存在未导出的修改' : report ? (report.issues.some(issue => issue.severity === 'error') ? '检查发现错误' : '检查通过') : '等待导入模型'} aria-label={dirty ? '存在未导出的修改' : report ? '模型检查状态' : '等待导入模型'}><span className="status-dot" /></span><button className="theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}{theme === 'dark' ? '白天模式' : '黑夜模式'}</button><button className="theme-button settings-button" title="设置" aria-label="设置" onClick={() => { setSettingsSection('appearance'); setShowSettings(true); }}><Settings2 size={15} /></button><button className="ghost-button" onClick={loadDemo}><Sparkles size={14} />加载演示模型</button><button className="ghost-button" onClick={() => modelInputRef.current?.click()}><Box size={14} />打开模型</button><button className="ghost-button" disabled={!dirty} onClick={downloadEditedPackage}><Download size={14} />导出修改包</button><button className="primary-button" onClick={() => inputRef.current?.click()}><Upload size={15} />导入 URDF 压缩包</button><input ref={inputRef} type="file" accept=".zip,.urdf,.xacro" hidden onChange={event => importFile(event.target.files?.[0])} /><input ref={modelInputRef} type="file" accept=".stl,.stp,.step,.obj,.ply,.glb,.gltf,.dae,.3mf" hidden onChange={event => openModelFile(event.target.files?.[0])} /></div></header>
+    <header className="topbar"><div className="brand"><div className="brand-mark"><Box size={18} /></div><div><strong>URDF <span>INSPECTOR</span></strong><small>Robot description validation studio · Nous</small></div></div><div className="top-actions"><span className={`status-indicator ${dirty ? 'warning' : report?.issues.some(issue => issue.severity === 'error') ? 'danger' : 'ready'}`} title={dirty ? '存在未导出的修改' : report ? (report.issues.some(issue => issue.severity === 'error') ? '检查发现错误' : '检查通过') : '等待导入模型'} aria-label={dirty ? '存在未导出的修改' : report ? '模型检查状态' : '等待导入模型'}><span className="status-dot" /></span><button className="theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}{theme === 'dark' ? '白天模式' : '黑夜模式'}</button><button className="theme-button settings-button" title="设置" aria-label="设置" onClick={() => { setSettingsSection('appearance'); setShowSettings(true); }}><Settings2 size={15} /></button><button className="ghost-button" onClick={loadDemo}><Sparkles size={14} />加载演示模型</button><button className="ghost-button" onClick={() => modelInputRef.current?.click()}><Box size={14} />打开模型</button><button className="ghost-button" onClick={() => folderInputRef.current?.click()}><FolderOpen size={14} />导入文件夹</button><button className="ghost-button" disabled={!dirty} onClick={downloadEditedPackage}><Download size={14} />导出修改包</button><button className="primary-button" onClick={() => inputRef.current?.click()}><Upload size={15} />导入 URDF 压缩包</button><input ref={inputRef} type="file" accept=".zip,.urdf,.xacro" hidden onChange={event => importFile(event.target.files?.[0])} /><input ref={modelInputRef} type="file" accept=".stl,.stp,.step,.obj,.ply,.glb,.gltf,.dae,.3mf" hidden onChange={event => openModelFile(event.target.files?.[0])} /><input ref={folderInputRef} type="file" webkitdirectory="true" directory="true" multiple hidden onChange={event => importFolder(event.target.files)} /></div></header>
     <main className="main-grid">
       <aside className="left-rail">
         <div className="rail-top"><div className="eyebrow">WORKSPACE</div><div className="file-card">{previewModel ? <><Box size={18} /><div><strong>{previewModel.name}</strong><small>{previewModel.format} · {formatBytes(previewModel.fileSize)} · 单文件预览</small></div></> : workspace ? <><FileArchive size={18} /><div><strong>{workspace.fileName}</strong><small>{formatBytes(workspace.fileSize)} · {workspace.urdfPaths?.[0]}</small></div></> : <><FileCode2 size={18} /><div><strong>未导入项目</strong><small>拖入模型文件或 URDF 压缩包</small></div></>}</div></div>
-        <div className="drop-zone" onClick={() => inputRef.current?.click()} onDragOver={event => event.preventDefault()} onDrop={handleModelDrop}><Upload size={21} /><strong>导入模型包 / 单文件</strong><span>ZIP · URDF · STL · STEP · OBJ · GLB</span><small>URDF 压缩包会做静态检查；单文件直接预览</small></div>
+        <div className="drop-zone" onClick={() => inputRef.current?.click()} onDragOver={event => event.preventDefault()} onDrop={handleModelDrop}><Upload size={21} /><strong>导入模型包 / 单文件</strong><span>ZIP · URDF · STL · STEP · OBJ · GLB</span><small>URDF 压缩包会做静态检查；单文件直接预览</small><button type="button" className="drop-zone-folder" onClick={event => { event.stopPropagation(); folderInputRef.current?.click(); }}>选择已解压的 URDF 文件夹</button></div>
         {!previewModel && <div className="rail-section"><div className="eyebrow">SCENE</div><button className={`rail-item ${sidebarTab === 'joints' ? 'active' : ''}`} onClick={() => setSidebarTab('joints')}><SlidersHorizontal size={15} /><span>关节控制</span>{report && <Badge>{report.joints.length}</Badge>}</button><button className={`rail-item ${sidebarTab === 'links' ? 'active' : ''}`} onClick={() => setSidebarTab('links')}><Layers3 size={15} /><span>Link 结构</span>{report && <Badge>{report.links.length}</Badge>}</button><button className={`rail-item ${sidebarTab === 'raw' ? 'active' : ''}`} onClick={() => setSidebarTab('raw')}><FileCode2 size={15} /><span>URDF 源码</span></button></div>}
         {previewModel && <div className="rail-section preview-rail"><div className="eyebrow">MODEL</div><strong>{previewModel.format} · {previewModel.meshes} meshes</strong><span>{previewModel.triangles.toLocaleString()} triangles</span><span>{previewModel.dimensions.map(value => value.toFixed(2)).join(' / ')}</span></div>}
         <div className="rail-section"><div className="eyebrow">VIEW</div><label className="toggle-row"><span><Grid3X3 size={14} />显示网格</span><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /><i /></label><label className="toggle-row"><span><Zap size={14} />线框模式</span><input type="checkbox" checked={renderMode === 'wireframe'} onChange={event => setRenderMode(event.target.checked ? 'wireframe' : 'solid')} /><i /></label><label className="toggle-row"><span><CircleHelp size={14} />显示世界坐标轴</span><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /><i /></label>{!previewModel && <label className="toggle-row"><span><Layers3 size={14} />显示 Link 坐标系</span><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /><i /></label>}</div>
@@ -939,6 +973,7 @@ export default function App() {
       </aside>
       <section className="workspace">
         <div className="workspace-head"><div><h1>{previewModel ? previewModel.name : report?.robotName || 'URDF 模型检查工作台'}</h1><p>{previewModel ? `${previewModel.format} 单文件预览 · 显示比例已归一化` : '三维模型与坐标系预览'}</p></div><div className="viewport-tools"><select className="render-select" value={renderMode} onChange={event => setRenderMode(event.target.value)} aria-label="模型渲染方式"><option value="solid">实体着色</option><option value="flat">平面着色</option><option value="wireframe">线框模式</option><option value="xray">半透明检查</option></select><button className="tool-button" onClick={() => setResetSignal(value => value + 1)}><RotateCcw size={14} />重置视角</button><button className="tool-button" onClick={toggleFullscreen}>{fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{fullscreen ? '退出全屏' : '模型全屏'}</button></div></div>
+        {folderHint > 0 && <div className="package-hint"><Info size={14} /><span>当前只打开了 URDF 单文件，缺少 {folderHint} 个网格引用。请选择包含 <code>meshes/</code> 的包根目录。</span><button className="primary-button" onClick={() => folderInputRef.current?.click()}>选择包根目录</button><button className="settings-back" onClick={() => setFolderHint(0)}>忽略</button></div>}
         {progress > 0 && progress < 100 && <div className="loading-track"><span style={{ width: `${progress}%` }} /></div>}<div className={`viewport-card ${dragActive ? 'drop-active' : ''}`} ref={viewportCardRef} onDragOver={event => { event.preventDefault(); setDragActive(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false); }} onDrop={handleModelDrop}><RobotViewport urdfText={urdfText} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetUrls={assetUrls} jointValues={jointValues} renderMode={renderMode} showGrid={showGrid} showAxes={showAxes} resetSignal={resetSignal} fitSignal={fitSignal} onError={handleViewportError} expectedMeshCount={expectedMeshCount} onMeshLoad={handleMeshLoad} onMeshError={handleMeshError} onMeshStatus={handleMeshStatus} showLinkFrames={showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={selectedLink} /><div className="viewport-overlay">{previewModel ? <div><span>MODEL PREVIEW</span><strong>{previewModel.name}</strong></div> : <div><span>{hoverJoint ? 'HOVER JOINT' : 'SELECTED JOINT'}</span><strong>{hoverJoint || currentJoint?.name || '—'}</strong></div>}</div><div className="axis-widget-caption">{previewModel ? 'STANDALONE MODEL · Z-UP' : 'BASE_LINK · Z-UP'}</div>{!urdfText && !previewModel && <div className="viewport-empty"><div className="empty-orbit"><Box size={31} /></div><h2>等待模型</h2><p>把 URDF 压缩包，或 STL / STEP / OBJ / GLB 等模型直接拖进这个窗口。</p><div className="empty-actions"><button className="primary-button" onClick={loadDemo}><Sparkles size={14} />查看交互演示</button><button className="ghost-button" onClick={() => modelInputRef.current?.click()}><Box size={14} />打开模型文件</button></div></div>}{previewStatus && !previewModel && <div className="preview-loading"><RefreshCw className="spin" size={18} /><strong>{previewStatus}</strong><span>STEP 首次解析需要编译 OCCT，可能要几秒</span></div>}{previewError && <div className="preview-error"><strong>模型加载失败</strong><span>{previewError}</span><div><button className="primary-button" onClick={() => modelInputRef.current?.click()}>重新选择</button><button className="ghost-button" onClick={() => setPreviewError('')}>关闭</button></div></div>}{dragActive && <div className="viewport-drop-overlay"><Upload size={22} /><strong>松开以预览模型</strong><span>STL / STEP / OBJ / PLY / GLB / GLTF / DAE / 3MF</span></div>}</div>
       </section>
       <aside className="right-panel" ref={rightPanelRef}>{previewModel ? <PreviewPanel model={previewModel} onReset={() => setResetSignal(value => value + 1)} onChoose={() => modelInputRef.current?.click()} onClose={closePreview} /> : <>
