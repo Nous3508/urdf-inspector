@@ -19,6 +19,8 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 
 Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-inspector/releases/latest)。解压后双击 `URDF Inspector.exe`。
 
+当前预览版：[v0.3.0-preview.1](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)（包含诊断弹窗、AI 修改计划、Link 翻转与封闭网格惯量估算）。
+
 - x64，Windows 10/11
 - 需要 .NET Framework 4.8 和 WebView2 Runtime（系统一般自带）
 - 未签名，首次运行可能触发 SmartScreen
