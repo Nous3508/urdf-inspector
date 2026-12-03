@@ -617,6 +617,7 @@ export default function App() {
   const inputRef = useRef(null);
   const modelInputRef = useRef(null);
   const folderInputRef = useRef(null);
+  const linkEditorRef = useRef(null);
   const [folderHint, setFolderHint] = useState(0);
   const [previewModel, setPreviewModel] = useState(null);
   const [previewStatus, setPreviewStatus] = useState('');
@@ -870,6 +871,33 @@ export default function App() {
     if (file) openModelFile(file);
   };
 
+  // SOLIDWORKS 插件导出后会把 zip 通过 WebView2 消息发过来，直接走同一套导入流程。
+  const importFileRef = useRef(importFile);
+  useEffect(() => { importFileRef.current = importFile; });
+  useEffect(() => {
+    if (expandedLink) linkEditorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [expandedLink]);
+  useEffect(() => {
+    const webview = window.chrome?.webview;
+    if (!webview) return undefined;
+    const onMessage = event => {
+      const message = event.data;
+      if (!message || message.type !== 'urdf-studio-open' || !message.data) return;
+      try {
+        const binary = atob(message.data);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const file = new File([bytes], message.name || 'package.zip', { type: 'application/zip' });
+        importFileRef.current(file);
+        setNotice(`已从 SOLIDWORKS 载入 ${file.name}`);
+      } catch (error) {
+        setNotice(`载入 SOLIDWORKS 导出失败：${error.message}`);
+      }
+    };
+    webview.addEventListener('message', onMessage);
+    return () => webview.removeEventListener('message', onMessage);
+  }, []);
+
   const closePreview = () => {
     setPreviewModel(null);
     setPreviewStatus('');
@@ -915,6 +943,8 @@ export default function App() {
   }, [applyEditedXml, jointDrafts, urdfText]);
   const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
   const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
+  const expandedLinkData = report?.links.find(link => link.name === expandedLink) || null;
+  const expandedIncoming = report?.joints.find(joint => joint.child === expandedLinkData?.name) || null;
   const metrics = useMemo(() => report ? { links: report.links.length, joints: report.joints.length, mass: report.massTotal, errors: report.issues.filter(issue => issue.severity === 'error').length, warnings: report.issues.filter(issue => issue.severity === 'warning').length } : null, [report]);
   const hudJoint = report?.joints.find(joint => joint.name === (hoverJoint || selectedJoint)) || null;
   const statusTone = dirty ? 'warning' : previewModel ? 'preview' : !report ? 'idle' : metrics?.errors ? 'danger' : metrics?.warnings ? 'warning' : 'ready';
@@ -1034,7 +1064,8 @@ export default function App() {
             </div>}
           </>}
         </div>}
-        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className="link-frame-control"><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>红 X · 绿 Y · 蓝 Z</small></div><div className="frame-control-actions"><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></div></div><div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div></div><div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}<LinkEditor link={link} incoming={report.joints.find(joint => joint.child === link.name)} mass={massDrafts[link.name]} scaleInertia={massScaleInertia[link.name] !== false} jointDraft={jointDrafts[report.joints.find(joint => joint.child === link.name)?.name]} onMassChange={value => setMassDraft(link.name, value)} onScaleChange={value => setMassScale(link.name, value)} onApplyMass={() => applyMassEdit(link)} onJointChange={changes => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) updateJointDraft(incoming.name, changes); }} onApplyJoint={() => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) applyJointEdit(incoming); }} /></details>)}</div></>}</div>}
+        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className="link-frame-control"><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>红 X · 绿 Y · 蓝 Z</small></div><div className="frame-control-actions"><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></div></div><div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div></div>{expandedLinkData && <div className="link-editor-drawer" ref={linkEditorRef}><div className="link-editor-head"><div><span className="eyebrow">LINK EDITOR</span><strong>{expandedLinkData.name}</strong></div><button type="button" className="link-editor-close" onClick={() => setExpandedLink('')}>收起</button></div><LinkEditor link={expandedLinkData} incoming={expandedIncoming} mass={massDrafts[expandedLinkData.name]} scaleInertia={massScaleInertia[expandedLinkData.name] !== false} jointDraft={jointDrafts[expandedIncoming?.name]} onMassChange={value => setMassDraft(expandedLinkData.name, value)} onScaleChange={value => setMassScale(expandedLinkData.name, value)} onApplyMass={() => applyMassEdit(expandedLinkData)} onJointChange={changes => { if (expandedIncoming) updateJointDraft(expandedIncoming.name, changes); }} onApplyJoint={() => { if (expandedIncoming) applyJointEdit(expandedIncoming); }} /></div>}
+        <div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}</details>)}</div></>}</div>}
         {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
         {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
         {secondaryPanel === 'ai' ? <AiPanel report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl} onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}
