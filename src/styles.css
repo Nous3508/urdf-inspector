@@ -1211,3 +1211,15 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .ai-plan-compose-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 
 .axis-hint { display: block; margin: 4px 0 8px; color: var(--ui-text-4); font-size: 8px; line-height: 1.45; }
+
+.ai-panel-head { display: flex; align-items: center; gap: 5px; }
+.right-panel.ai-focus > .control-panel, .right-panel.ai-focus > .diagnostics-panel, .right-panel.ai-focus > .collapsed-panel-bar { display: none; }
+.right-panel.ai-focus > .ai-panel { flex: 1 1 auto; min-height: 0; }
+.right-panel.ai-focus .chat-messages { flex: 1 1 auto; max-height: none; min-height: 80px; }
+.right-panel.ai-focus .ai-panel { overflow-y: auto; }
+
+.ai-plan-compose-actions { align-items: center; }
+.ai-plan-compose-actions .settings-back,
+.ai-plan-compose-actions .primary-button { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; line-height: 1; border-radius: 7px; }
+
+.link-list { max-height: none; overflow: visible; }
