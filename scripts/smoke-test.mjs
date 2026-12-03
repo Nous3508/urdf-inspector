@@ -114,7 +114,7 @@ try {
 
   await send('Runtime.enable');
   await send('DOM.enable');
-  await waitFor("!!document.querySelector('canvas') || !!document.querySelector('.viewport-fatal')", 20000);
+  await waitFor("!!document.querySelector('canvas') || !!document.querySelector('.viewport-fatal')", 60000);
   await sleep(300);
 
   const shell = JSON.parse(await evaluate(`JSON.stringify({

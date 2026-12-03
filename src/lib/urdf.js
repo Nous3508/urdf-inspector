@@ -404,6 +404,26 @@ export function updateUrdfLinkMass(xmlText, linkName, mass, scaleInertia = true)
   return new XMLSerializer().serializeToString(document);
 }
 
+export function updateUrdfLinkVisualTransform(xmlText, linkName, changes) {
+  const document = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const link = [...document.querySelectorAll('link')].find(node => node.getAttribute('name') === linkName);
+  if (!link) throw new Error(`找不到 link：${linkName}`);
+  const ensureOrigin = node => {
+    let origin = [...node.children].find(child => child.tagName.toLowerCase() === 'origin');
+    if (!origin) {
+      origin = document.createElement('origin');
+      node.insertBefore(origin, node.firstChild);
+    }
+    return origin;
+  };
+  for (const node of [...link.children].filter(child => ['visual', 'collision'].includes(child.tagName.toLowerCase()))) {
+    const origin = ensureOrigin(node);
+    if (changes.xyz) origin.setAttribute('xyz', changes.xyz.map(value => Number(value)).join(' '));
+    if (changes.rpy) origin.setAttribute('rpy', changes.rpy.map(value => Number(value)).join(' '));
+  }
+  return new XMLSerializer().serializeToString(document);
+}
+
 export function updateUrdfJoint(xmlText, jointName, changes) {
   const document = new DOMParser().parseFromString(xmlText, 'application/xml');
   const joint = [...document.querySelectorAll('joint')].find(node => node.getAttribute('name') === jointName);
@@ -425,6 +445,15 @@ export function updateUrdfJoint(xmlText, jointName, changes) {
     }
     setAttributeIfDefined(limit, 'effort', changes.effort);
     setAttributeIfDefined(limit, 'velocity', changes.velocity);
+  }
+  if (changes.axis) {
+    const axis = ensureChild(joint, 'axis');
+    axis.setAttribute('xyz', changes.axis.map(value => Number(value)).join(' '));
+  }
+  if (changes.origin || changes.rpy) {
+    const origin = ensureChild(joint, 'origin');
+    if (changes.origin) origin.setAttribute('xyz', changes.origin.map(value => Number(value)).join(' '));
+    if (changes.rpy) origin.setAttribute('rpy', changes.rpy.map(value => Number(value)).join(' '));
   }
   return new XMLSerializer().serializeToString(document);
 }

@@ -181,18 +181,23 @@ export default function RobotViewport({
     rendererRef.current = renderer;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.autoClear = false;
     mount.appendChild(renderer.domElement);
     renderer.domElement.className = 'viewport-canvas';
 
-    const ambient = new THREE.HemisphereLight('#d7ffff', '#09161a', 2.1);
+    const ambient = new THREE.HemisphereLight('#e6f1f5', '#14181c', 1.7);
+    ambient.name = 'helper-ambient';
     scene.add(ambient);
-    const key = new THREE.DirectionalLight('#e6ffff', 2.8);
+    const key = new THREE.DirectionalLight('#f5f9ff', 2.3);
+    key.name = 'helper-key';
     key.position.set(4, 8, 6);
     key.castShadow = true;
     scene.add(key);
-    const rim = new THREE.PointLight('#19d7c3', 1.5, 10);
+    const rim = new THREE.PointLight('#6096F8', 0.85, 10);
+    rim.name = 'helper-rim';
     rim.position.set(-3, 2, -2);
     scene.add(rim);
 
@@ -320,15 +325,28 @@ export default function RobotViewport({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    scene.background.set(theme === 'light' ? '#c9d2d7' : '#151719');
+    const isLight = theme === 'light';
+    scene.background.set(isLight ? '#B4BFC8' : '#141518');
     const grid = scene.getObjectByName('helper-grid');
     if (grid?.material) {
       const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
       materials.forEach(material => {
-        material.color?.set(theme === 'light' ? '#aab2b8' : '#4a5158');
-        material.opacity = theme === 'light' ? 0.65 : 0.5;
+        // GridHelper bakes dark teal vertex colors; turn them off so the grid can
+        // follow the theme instead of staying dark in light mode.
+        material.vertexColors = false;
+        material.color?.set(isLight ? '#8E9BA5' : '#3E454C');
+        material.opacity = isLight ? 0.82 : 0.55;
+        material.needsUpdate = true;
       });
     }
+    const ambient = scene.getObjectByName('helper-ambient');
+    if (ambient) ambient.intensity = isLight ? 1.35 : 1.65;
+    const key = scene.getObjectByName('helper-key');
+    if (key) key.intensity = isLight ? 2.2 : 2.35;
+    const rim = scene.getObjectByName('helper-rim');
+    if (rim) rim.intensity = isLight ? 0.45 : 0.9;
+    const floor = scene.getObjectByName('helper-floor');
+    if (floor?.material) floor.material.opacity = isLight ? 0.1 : 0.22;
   }, [theme]);
 
   useEffect(() => {
