@@ -32,3 +32,5 @@ desktop.ini
 
 # SolidWorks exporter plugin (separate local project)
 sw-urdf-studio/
+
+docs-private/
