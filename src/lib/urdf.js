@@ -426,5 +426,9 @@ export function updateUrdfJoint(xmlText, jointName, changes) {
     setAttributeIfDefined(limit, 'effort', changes.effort);
     setAttributeIfDefined(limit, 'velocity', changes.velocity);
   }
+  if (changes.axis) {
+    const axis = ensureChild(joint, 'axis');
+    axis.setAttribute('xyz', changes.axis.map(value => Number(value)).join(' '));
+  }
   return new XMLSerializer().serializeToString(document);
 }

@@ -25,3 +25,10 @@ desktop.ini
 .env
 .env.*
 # internal conversation context
+
+# local dev toolchain and reference clones (not part of the app)
+.tools/
+.refs/
+
+# SolidWorks exporter plugin (separate local project)
+sw-urdf-studio/

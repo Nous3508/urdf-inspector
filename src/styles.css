@@ -1159,3 +1159,19 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .link-editor-close:hover { color: var(--text); }
 .link-editor-drawer .link-editor { margin-top: 0; }
 .link-editor-drawer .joint-editor { margin-bottom: 0; }
+
+.editor-axis-row { display: flex; align-items: center; gap: 7px; margin: 7px 0; color: var(--ui-text-3); font-size: 9px; }
+.editor-axis-row > span { white-space: nowrap; }
+.editor-axis-inputs { display: flex; gap: 3px; flex: 1; }
+.editor-axis-inputs label { display: flex; align-items: center; gap: 2px; margin: 0; }
+.editor-axis-inputs em { color: var(--ui-text-4); font-style: normal; font-size: 8px; }
+.editor-axis-inputs input { width: 50px !important; padding: 4px 4px !important; }
+.axis-flip { flex: 0 0 auto; padding: 4px 6px; border: 1px solid var(--ui-line); border-radius: 5px; background: var(--ui-panel); color: var(--ui-text-3); font-size: 9px; cursor: pointer; }
+.axis-flip:hover { color: var(--text); border-color: var(--ui-accent-line); }
+
+.editor-axis-row { display: block; }
+.editor-axis-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.editor-axis-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 4px; flex: none; }
+.editor-axis-inputs label { justify-content: flex-start; gap: 3px; margin: 0; }
+.editor-axis-inputs input { width: 100% !important; padding: 4px 4px !important; }
+.axis-flip { padding: 3px 7px; }
