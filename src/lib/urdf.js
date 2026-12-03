@@ -404,6 +404,33 @@ export function updateUrdfLinkMass(xmlText, linkName, mass, scaleInertia = true)
   return new XMLSerializer().serializeToString(document);
 }
 
+export function updateUrdfLinkInertia(xmlText, linkName, { mass, com, inertia }) {
+  const document = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const link = [...document.querySelectorAll('link')].find(node => node.getAttribute('name') === linkName);
+  if (!link) throw new Error(`找不到 link：${linkName}`);
+  const inertial = ensureChild(link, 'inertial');
+  const massElement = ensureChild(inertial, 'mass');
+  const nextMass = Number(mass);
+  if (!Number.isFinite(nextMass) || nextMass <= 0) throw new Error('质量必须是大于 0 的数值。');
+  massElement.setAttribute('value', String(nextMass));
+  const formatValue = value => {
+    const number = Number(value);
+    if (!Number.isFinite(number) || Math.abs(number) < 1e-12) return '0';
+    return String(Number(number.toPrecision(10)));
+  };
+  if (Array.isArray(com) && com.length === 3) {
+    const origin = ensureChild(inertial, 'origin');
+    origin.setAttribute('xyz', com.map(formatValue).join(' '));
+  }
+  if (Array.isArray(inertia) && inertia.length === 6) {
+    const inertiaElement = ensureChild(inertial, 'inertia');
+    ['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].forEach((name, index) => {
+      inertiaElement.setAttribute(name, formatValue(inertia[index]));
+    });
+  }
+  return new XMLSerializer().serializeToString(document);
+}
+
 export function updateUrdfLinkVisualTransform(xmlText, linkName, changes) {
   const document = new DOMParser().parseFromString(xmlText, 'application/xml');
   const link = [...document.querySelectorAll('link')].find(node => node.getAttribute('name') === linkName);

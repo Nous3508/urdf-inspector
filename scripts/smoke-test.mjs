@@ -131,12 +131,15 @@ try {
 
   await evaluate(`[...document.querySelectorAll('button')].find(node => node.textContent.includes('加载演示模型'))?.click()`);
   await waitFor(`document.querySelectorAll('.joint-row').length === 3`);
+  await evaluate(`document.querySelector('.diagnostics-trigger')?.click()`);
+  await waitFor(`!!document.querySelector('.diagnostics-modal .score-ring')`, 5000);
   const demo = JSON.parse(await evaluate(`JSON.stringify({
     robot: document.querySelector('.workspace-head h1')?.innerText,
     joints: document.querySelectorAll('.joint-row').length,
-    score: document.querySelector('.score-ring')?.innerText.replace(/\\s+/g, ' '),
+    score: document.querySelector('.diagnostics-modal .score-ring')?.innerText.replace(/\\s+/g, ' '),
     canvasWidth: document.querySelector('canvas')?.getBoundingClientRect().width ?? 0
   })`));
+  await evaluate(`document.querySelector('.diagnostics-modal-head button')?.click()`);
   assert(demo.robot?.includes('Demo'), `演示模型名称不对：${demo.robot}`);
   assert(demo.joints === 3, `关节数不对：${demo.joints}`);
   assert(demo.score?.includes('通过'), `诊断未通过：${demo.score}`);
@@ -147,16 +150,19 @@ try {
   const inputNode = await send('DOM.querySelector', { nodeId: documentNode.result.root.nodeId, selector: 'input[type=file]' });
   assert(inputNode.result?.nodeId, '找不到导入 input 的 DOM 节点');
   await send('DOM.setFileInputFiles', { nodeId: inputNode.result.nodeId, files: [fixture] });
-  await waitFor(`document.body.innerText.includes('运动树存在环')`, 10000);
+  await waitFor(`!document.querySelector('.diagnostics-trigger')?.disabled`, 10000);
+  await evaluate(`document.querySelector('.diagnostics-trigger')?.click()`);
+  await waitFor(`!!document.querySelector('.diagnostics-modal .score-ring')`, 10000);
   const bad = await evaluate(`JSON.stringify({
-    cycle: document.body.innerText.includes('运动树存在环'),
-    inertia: document.body.innerText.includes('不是正定矩阵'),
-    passed: document.querySelector('.score-ring')?.innerText.includes('通过')
+    cycle: document.querySelector('.diagnostics-modal')?.innerText.includes('运动树存在环'),
+    inertia: document.querySelector('.diagnostics-modal')?.innerText.includes('不是正定矩阵'),
+    passed: document.querySelector('.diagnostics-modal .score-ring')?.innerText.includes('通过')
   })`);
   const badResult = JSON.parse(bad);
   assert(badResult.cycle, '没有报出运动树环');
   assert(badResult.inertia, '没有报出惯性矩阵非正定');
   assert(!badResult.passed, '坏 URDF 不应显示通过');
+  await evaluate(`document.querySelector('.diagnostics-modal-head button')?.click()`);
   console.log('PASS 坏 URDF：环 + 非正定惯性');
 
   await evaluate("document.querySelector('.settings-button')?.click()");

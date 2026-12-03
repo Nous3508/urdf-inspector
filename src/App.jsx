@@ -5,7 +5,8 @@ import AiPlanModal from './components/AiPlanModal';
 import Markdown from './lib/markdown';
 import { buildAssetUrls, decodeText, readFolderFiles, readInputFile, revokeAssetUrls } from './lib/archive';
 import { loadModelFile, MODEL_EXTENSIONS } from './lib/model-file';
-import { defaultJointRange, formatJointValue, parseUrdf, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, rotateJointLocalX } from './lib/urdf';
+import { defaultJointRange, formatJointValue, parseUrdf, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, updateUrdfLinkInertia, rotateJointLocalX } from './lib/urdf';
+import { estimateInertiaFromStls } from './lib/inertia';
 import { TABLE_SCHEMA, normalizePlan } from './lib/ai-plan';
 import JSZip from 'jszip';
 
@@ -370,10 +371,10 @@ function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChan
 
   return <>
     <div className="link-editor">
-      <div className="editor-title">可编辑惯性参数</div>
+      <div className="editor-title">质量 / 惯量</div>
       <label><span>质量 <em>kg</em></span><input type="number" min="0.000001" step="0.0001" value={mass ?? ''} onChange={event => onMassChange(event.target.value)} /></label>
       <label className="editor-check"><input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} /><span>按质量比例自动缩放惯量</span></label>
-      <small>自动缩放假设几何形状和密度分布不变。需要改变质心或惯量分布时，请在源码或专用惯性编辑器中修改。</small>
+      <small>质量变化时，封闭 STL 会按均匀密度重算质心/惯量；非封闭网格不写估算值。</small>
     </div>
     <div className="link-pose-tools">
       <div className="editor-title">Link 网格姿态</div>
@@ -392,7 +393,7 @@ function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChan
       <label><span>运动模式</span><select value={jointDraft?.type || incoming.type} onChange={event => onJointChange({ type: event.target.value })}><option value="continuous">continuous · 连续</option><option value="revolute">revolute · 限位旋转</option><option value="prismatic">prismatic · 移动</option><option value="fixed">fixed · 固定</option></select></label>
       <div className="editor-two-col"><label><span>下限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.lower ?? ''} onChange={event => onJointChange({ lower: event.target.value })} /></label><label><span>上限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.upper ?? ''} onChange={event => onJointChange({ upper: event.target.value })} /></label></div>
       <div className="editor-two-col"><label><span>最大力/推力</span><input type="number" step="0.01" value={jointDraft?.effort ?? ''} onChange={event => onJointChange({ effort: event.target.value })} /></label><label><span>最大速度</span><input type="number" step="0.01" value={jointDraft?.velocity ?? ''} onChange={event => onJointChange({ velocity: event.target.value })} /></label></div>
-      <small>旋转关节范围单位为 rad，移动关节范围单位为 m。</small>
+      <small>旋转关节 rad；移动关节 m。</small>
     </div>}
     <button className="editor-apply" onClick={onApplyAll}>应用修改</button>
     <small>质量、惯性与关节参数会一起写入当前 URDF。</small>
@@ -408,6 +409,15 @@ function Diagnostics({ report, onRun, meshStatus }) {
       <div className="diagnostic-summary"><div className={`score-ring ${errors.length ? 'bad' : warnings.length ? 'warn' : 'good'}`}><strong>{errors.length ? '需修复' : warnings.length ? '可改进' : meshStatus?.pending ? '加载中' : '通过'}</strong><span>{errors.length ? `${errors.length} error` : `${warnings.length} warning`}</span></div><div className="diagnostic-copy"><strong>{errors.length ? '发现结构性问题' : warnings.length ? '模型可以加载' : meshStatus?.pending ? '正在加载网格资源' : 'URDF 配置完整'}</strong><span>{report.links.length} links · {report.joints.length} joints · {report.massTotal?.toFixed(3) ?? '—'} kg</span>{meshStatus?.expected > 0 && <em className="mesh-status">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ` · ${meshStatus.failed} failed` : ''}</em>}</div></div>
       {report.issues.length === 0 ? <div className="success-row"><CheckCircle2 size={15} />未发现静态配置问题</div> : <div className="issue-list">{report.issues.map((issue, index) => { const Meta = severityMeta[issue.severity] || severityMeta.warning; const Icon = Meta.icon; return <div className={`issue-row ${Meta.className}`} key={`${issue.code}-${index}`}><Icon size={14} /><div><strong>{Meta.label} · {issue.code}</strong><p>{issue.message}</p></div></div>; })}</div>}
     </>}
+  </div>;
+}
+
+function DiagnosticsModal({ report, meshStatus, onRun, onClose }) {
+  return <div className="diagnostics-modal-backdrop" onClick={onClose}>
+    <div className="diagnostics-modal" role="dialog" aria-modal="true" aria-label="诊断结果" onClick={event => event.stopPropagation()}>
+      <div className="diagnostics-modal-head"><div><span className="eyebrow">DIAGNOSTICS</span><strong>诊断结果</strong></div><button type="button" aria-label="关闭诊断结果" onClick={onClose}><X size={15} /></button></div>
+      <Diagnostics report={report} meshStatus={meshStatus} onRun={onRun} />
+    </div>
   </div>;
 }
 
@@ -784,6 +794,7 @@ export default function App() {
   const [framePanelOpen, setFramePanelOpen] = useState(false);
   const flipRestoreRef = useRef(new Map());
   const [showSettings, setShowSettings] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [progress, setProgress] = useState(0);
   const [notice, setNotice] = useState('');
@@ -855,6 +866,13 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showSettings]);
+
+  useEffect(() => {
+    if (!showDiagnostics) return undefined;
+    const handleKeyDown = event => { if (event.key === 'Escape') setShowDiagnostics(false); };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showDiagnostics]);
 
   const lastSecondaryRef = useRef(secondaryPanel);
 
@@ -1080,13 +1098,43 @@ export default function App() {
       applyEditedXml(nextXml, `${joint.name} 运动模式与限制参数已更新`);
     } catch (error) { setNotice(error.message); }
   }, [applyEditedXml, jointDrafts, urdfText]);
+  const meshBuffersForLink = useCallback(link => {
+    const references = (link.collisionMeshes?.length ? link.collisionMeshes : link.visualMeshes) || [];
+    const unique = [...new Set(references)];
+    if (!unique.length || !workspace) return null;
+    const buffers = [];
+    for (const reference of unique) {
+      const path = resolveAssetPath(urdfPath, reference, assetPaths);
+      if (!/\.stl$/i.test(path)) return null;
+      const key = [...workspace.files.keys()].find(candidate => candidate.toLowerCase() === path.toLowerCase());
+      if (!key) return null;
+      buffers.push(workspace.files.get(key));
+    }
+    return buffers;
+  }, [assetPaths, urdfPath, workspace]);
   const applyLinkEdits = useCallback((link, incoming) => {
     try {
-      let nextXml = updateUrdfLinkMass(urdfText, link.name, massDrafts[link.name], massScaleInertia[link.name] !== false);
+      const nextMass = Number(massDrafts[link.name]);
+      const massChanged = Number.isFinite(nextMass) && Math.abs(nextMass - Number(link.mass)) > 1e-9;
+      let nextXml = null;
+      let estimated = false;
+      let estimateError = '';
+      if (massChanged && nextMass > 0) {
+        const buffers = meshBuffersForLink(link);
+        if (buffers) {
+          const estimate = estimateInertiaFromStls(buffers, nextMass);
+          if (!estimate.ok) estimateError = estimate.reason || '网格不适合估算';
+          if (estimate.ok) {
+            nextXml = updateUrdfLinkInertia(urdfText, link.name, { mass: nextMass, com: estimate.centroid, inertia: estimate.inertia });
+            estimated = true;
+          }
+        }
+      }
+      if (!nextXml) nextXml = updateUrdfLinkMass(urdfText, link.name, massDrafts[link.name], massScaleInertia[link.name] !== false);
       if (incoming) nextXml = updateUrdfJoint(nextXml, incoming.name, jointDrafts[incoming.name] || {});
-      applyEditedXml(nextXml, `${link.name} 的质量与${incoming ? '关节' : '惯性'}参数已更新`);
+      applyEditedXml(nextXml, estimated ? `${link.name} 质量已更新；惯量按封闭网格均匀密度估算` : `${link.name} 的质量与${incoming ? '关节' : '惯性'}参数已更新${massChanged && estimateError ? `；未估算惯量：${estimateError}` : ''}`);
     } catch (error) { setNotice(error.message); }
-  }, [applyEditedXml, urdfText, massDrafts, massScaleInertia, jointDrafts]);
+  }, [applyEditedXml, urdfText, massDrafts, massScaleInertia, jointDrafts, meshBuffersForLink]);
   const flipLinkFrame = useCallback(link => {
     const incoming = report?.joints.find(joint => joint.child === link.name);
     if (!incoming) { setNotice('根 link 没有父关节，不能绕自身原点翻转。'); return; }
@@ -1101,7 +1149,22 @@ export default function App() {
   }, [applyEditedXml, report, urdfText]);
   const applyTablePlan = useCallback(plan => {
     let nextXml = urdfText;
-    plan.links.forEach(row => { nextXml = updateUrdfLinkMass(nextXml, row.name, row.mass, true); });
+    let estimatedLinks = 0;
+    plan.links.forEach(row => {
+      const link = report?.links.find(item => item.name === row.name);
+      let estimatedXml = null;
+      if (link && Number(row.mass) > 0 && Math.abs(Number(row.mass) - Number(link.mass)) > 1e-9) {
+        const buffers = meshBuffersForLink(link);
+        if (buffers) {
+          const estimate = estimateInertiaFromStls(buffers, Number(row.mass));
+          if (estimate.ok) {
+            estimatedXml = updateUrdfLinkInertia(nextXml, link.name, { mass: Number(row.mass), com: estimate.centroid, inertia: estimate.inertia });
+            estimatedLinks += 1;
+          }
+        }
+      }
+      nextXml = estimatedXml || updateUrdfLinkMass(nextXml, row.name, row.mass, true);
+    });
     plan.joints.forEach(row => {
       const changes = {};
       if (row.type) changes.type = row.type;
@@ -1109,8 +1172,8 @@ export default function App() {
       if (row.upper !== undefined) changes.upper = row.upper;
       nextXml = updateUrdfJoint(nextXml, row.name, changes);
     });
-    applyEditedXml(nextXml, `AI 表格已应用：${plan.links.length} 个质量、${plan.joints.length} 个关节`);
-  }, [applyEditedXml, urdfText]);
+    applyEditedXml(nextXml, `AI 表格已应用：${plan.links.length} 个质量、${plan.joints.length} 个关节${estimatedLinks ? `；${estimatedLinks} 个惯量按网格估算` : ''}`);
+  }, [applyEditedXml, urdfText, report, meshBuffersForLink]);
   const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
   const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
   const metrics = useMemo(() => report ? { links: report.links.length, joints: report.joints.length, mass: report.massTotal, errors: report.issues.filter(issue => issue.severity === 'error').length, warnings: report.issues.filter(issue => issue.severity === 'warning').length } : null, [report]);
@@ -1182,6 +1245,7 @@ export default function App() {
         <button className="ghost-button" disabled={!dirty} onClick={downloadEditedPackage} title="导出修改后的 URDF 压缩包"><Download size={14} /><span>导出修改包</span></button>
         <button className="primary-button" onClick={() => inputRef.current?.click()}><Upload size={15} /><span>导入 URDF 压缩包</span></button>
         <span className="topbar-divider" aria-hidden="true" />
+        <button className="utility-button diagnostics-trigger" disabled={!report} onClick={() => setShowDiagnostics(true)} title={report ? `诊断结果：${metrics?.errors || 0} errors / ${metrics?.warnings || 0} warnings` : '导入模型后查看诊断结果'} aria-label="打开诊断结果"><Gauge size={16} />{(metrics?.errors || metrics?.warnings) ? <span className={`diag-badge ${metrics?.errors ? 'bad' : 'warn'}`}>{metrics.errors || metrics.warnings}</span> : null}</button>
         <button className="utility-button theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? '切换到白天模式' : '切换到黑夜模式'} aria-label={theme === 'dark' ? '切换到白天模式' : '切换到黑夜模式'}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
         <button className="utility-button settings-button" title="设置" aria-label="设置" onClick={() => { setSettingsSection('appearance'); setShowSettings(true); }}><Settings2 size={16} /></button>
         <input ref={inputRef} type="file" accept=".zip,.urdf,.xacro" hidden onChange={event => importFile(event.target.files?.[0])} /><input ref={modelInputRef} type="file" accept=".stl,.stp,.step,.obj,.ply,.glb,.gltf,.dae,.3mf" hidden onChange={event => openModelFile(event.target.files?.[0])} /><input ref={folderInputRef} type="file" webkitdirectory="true" directory="true" multiple hidden onChange={event => importFolder(event.target.files)} />
@@ -1233,13 +1297,13 @@ export default function App() {
         </div>}
         {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className={`link-frame-control ${framePanelOpen ? 'open' : ''}`}><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>{framePanelOpen ? '红 X · 绿 Y · 蓝 Z' : '已收起 · 点击展开'}</small></div><div className="frame-control-actions"><button type="button" onClick={() => setFramePanelOpen(value => !value)} aria-expanded={framePanelOpen}>{framePanelOpen ? '收起' : '展开'}</button>{framePanelOpen && <><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></>}</div></div>{framePanelOpen && <div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div>}</div><div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}<LinkEditor link={link} incoming={report.joints.find(joint => joint.child === link.name)} mass={massDrafts[link.name]} scaleInertia={massScaleInertia[link.name] !== false} jointDraft={jointDrafts[report.joints.find(joint => joint.child === link.name)?.name]} onMassChange={value => setMassDraft(link.name, value)} onScaleChange={value => setMassScale(link.name, value)} onApplyAll={() => applyLinkEdits(link, report.joints.find(joint => joint.child === link.name))} onFlipLink={() => flipLinkFrame(link)} onJointChange={changes => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) updateJointDraft(incoming.name, changes); }} /></details>)}</div></>}</div>}
         {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
-        {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
         {secondaryPanel === 'ai' ? <AiPanel report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl} onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} onClose={() => setSecondaryPanel('diagnostics')} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}
 </>}
       </aside>
     </main>
     {notice && <div className="notice-toast" role="status"><Info size={15} /><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={13} /></button></div>}
     <footer className="statusbar"><span className="status-group"><span className={`status-dot ${statusTone}`} />{previewModel ? 'PREVIEW' : report ? 'READY' : 'STANDBY'}<span className="status-muted">{previewModel ? '单文件模型预览' : report ? '静态检查已加载' : '等待模型'}</span></span><span className="status-group">{previewModel ? `${previewModel.meshes} mesh / ${previewModel.triangles} tris` : report ? `${report.links.length} links / ${report.joints.length} joints` : 'LOCAL WORKBENCH'}</span><span className="status-group">{workspace ? `${workspace.files.size} ${workspace.files.size === 1 ? 'file' : 'files'} scanned` : previewModel ? 'Standalone model' : 'No workspace loaded'}</span></footer>
+    {showDiagnostics && <DiagnosticsModal report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} onClose={() => setShowDiagnostics(false)} />}
   </div>
   </>;
 }

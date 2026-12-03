@@ -1230,3 +1230,32 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .link-editor-section > summary::after { content: '▾'; color: var(--ui-text-3); font-size: 10px; transition: transform .18s ease; }
 .link-editor-section[open] > summary::after { transform: rotate(180deg); }
 .link-editor-section .link-pose-tools, .link-editor-section .joint-editor { margin: 0; padding: 9px 10px; border: 0; border-top: 1px solid var(--ui-line); border-radius: 0; background: transparent; }
+
+.link-editor, .link-pose-tools, .joint-editor { font-size: 9px; color: var(--ui-text-3); }
+.link-editor { margin: 0; padding: 2px 0 0; border: 0; background: transparent; }
+.link-editor .editor-title, .link-pose-tools .editor-title { margin: 0 0 5px; color: var(--ui-text-4); font-size: 8.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.link-pose-tools p { margin: 0 0 8px; color: var(--ui-text-4); font-size: 8.5px; line-height: 1.5; }
+.link-pose-tools .settings-back { width: auto; height: 27px; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; border-radius: 6px; }
+.link-editor small, .joint-editor small { margin-top: 6px; color: var(--ui-text-4); font-size: 8px; line-height: 1.45; }
+.editor-vector-row { display: flex; align-items: center; gap: 7px; margin: 6px 0; }
+.editor-vector-row > span { flex: 0 0 64px; color: var(--ui-text-4); font-size: 8.5px; white-space: nowrap; }
+.editor-vector-row .editor-axis-inputs { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.editor-axis-row > span, .editor-axis-head span { color: var(--ui-text-4); font-size: 8.5px; }
+.editor-axis-inputs label { margin: 0; gap: 2px; }
+.editor-axis-inputs input { height: 25px; padding: 3px 4px !important; font-size: 9px !important; }
+.joint-editor > label { margin: 6px 0; font-size: 8.5px; }
+.joint-editor select { width: 100%; height: 27px; padding: 3px 6px; font-size: 9px; }
+.joint-editor .editor-two-col { gap: 5px; }
+
+.diagnostics-trigger { position: relative; }
+.diag-badge { position: absolute; top: -4px; right: -4px; min-width: 14px; height: 14px; padding: 0 3px; display: grid; place-items: center; border-radius: 99px; color: #101012; font-size: 8px; font-weight: 700; line-height: 1; }
+.diag-badge.bad { background: #F07878; }
+.diag-badge.warn { background: #E5B567; }
+.diagnostics-modal-backdrop { position: fixed; inset: 0; z-index: 140; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); }
+.diagnostics-modal { width: min(720px, 100%); max-height: min(84vh, 820px); overflow-y: auto; border: 1px solid var(--ui-line-strong, var(--line)); border-radius: 14px; background: var(--ui-panel, var(--panel)); box-shadow: 0 24px 80px rgba(0,0,0,.5); }
+.diagnostics-modal-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--ui-line); background: var(--ui-panel, var(--panel)); }
+.diagnostics-modal-head .eyebrow { display: block; margin-bottom: 3px; }
+.diagnostics-modal-head strong { display: block; color: var(--text); font-size: 14px; }
+.diagnostics-modal-head button { border: 0; background: transparent; color: var(--ui-text-3); padding: 4px; cursor: pointer; }
+.diagnostics-modal .diagnostics-panel { border: 0; border-radius: 0; background: transparent; padding: 14px 18px 18px; }
+.diagnostics-modal .diagnostics-panel > .panel-title-row { display: none; }
