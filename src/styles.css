@@ -1209,3 +1209,5 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .ai-plan-compose textarea { width: 100%; resize: vertical; min-height: 76px; padding: 8px 9px; border: 1px solid var(--ui-line); border-radius: 7px; background: var(--ui-panel-2); color: var(--text); font: inherit; font-size: 10px; line-height: 1.55; outline: none; }
 .ai-plan-compose textarea:focus { border-color: var(--ui-accent-line); }
 .ai-plan-compose-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+.axis-hint { display: block; margin: 4px 0 8px; color: var(--ui-text-4); font-size: 8px; line-height: 1.45; }
