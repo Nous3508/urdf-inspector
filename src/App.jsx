@@ -720,14 +720,6 @@ function PreviewPanel({ model, onReset, onChoose, onClose }) {
   </div>;
 }
 
-function reportText(report) {
-  const lines = [`URDF Inspector 验证报告`, `模型：${report.robotName}`, `生成时间：${new Date().toLocaleString()}`, '', `统计`, `- links：${report.links.length}`, `- joints：${report.joints.length}`, `- 总质量：${report.massTotal.toFixed(6)} kg`, '', '问题列表'];
-  if (!report.issues.length) lines.push('- 未发现问题');
-  report.issues.forEach(issue => lines.push(`- [${issue.severity}] ${issue.code}: ${issue.message}`));
-  lines.push('', '关节参数');
-  report.joints.forEach(joint => lines.push(`- ${joint.name} | ${joint.type} | ${joint.parent} -> ${joint.child} | axis=${joint.axis.join(',')} | limit=${joint.limit ? JSON.stringify(joint.limit) : 'none'}`));
-  return lines.join('\n');
-}
 
 export default function App() {
   const inputRef = useRef(null);
@@ -1091,7 +1083,6 @@ export default function App() {
     ? `${previewModel.format} · ${previewModel.meshes} ${previewModel.meshes === 1 ? 'mesh' : 'meshes'} · ${previewModel.triangles.toLocaleString()} tris`
     : report ? `${report.links.length} links · ${report.joints.length} joints · ${Number(report.massTotal || 0).toFixed(3)} kg` : '';
 
-  const downloadReport = () => { if (!report) return; const blob = new Blob([reportText(report)], { type: 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${report.robotName || 'urdf'}-validation-report.txt`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1500); };
   const downloadEditedPackage = async () => {
     if (!workspace || !urdfText) return;
     const zip = new JSZip();
@@ -1205,7 +1196,7 @@ export default function App() {
         {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
         {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
         {secondaryPanel === 'ai' ? <AiPanel report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl} onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}
-        <div className="rail-actions"><button className="download-report" disabled={!report} onClick={downloadReport}><Download size={15} /><span>导出验证报告</span><em>TXT</em></button></div></>}
+</>}
       </aside>
     </main>
     {notice && <div className="notice-toast" role="status"><Info size={15} /><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={13} /></button></div>}
