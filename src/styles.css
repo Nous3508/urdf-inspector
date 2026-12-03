@@ -1175,3 +1175,5 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .editor-axis-inputs label { justify-content: flex-start; gap: 3px; margin: 0; }
 .editor-axis-inputs input { width: 100% !important; padding: 4px 4px !important; }
 .axis-flip { padding: 3px 7px; }
+
+.right-panel { padding-bottom: 64px; }
