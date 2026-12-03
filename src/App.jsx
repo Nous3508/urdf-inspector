@@ -5,7 +5,7 @@ import AiPlanModal from './components/AiPlanModal';
 import Markdown from './lib/markdown';
 import { buildAssetUrls, decodeText, readFolderFiles, readInputFile, revokeAssetUrls } from './lib/archive';
 import { loadModelFile, MODEL_EXTENSIONS } from './lib/model-file';
-import { defaultJointRange, formatJointValue, parseUrdf, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, updateUrdfLinkVisualTransform } from './lib/urdf';
+import { defaultJointRange, formatJointValue, parseUrdf, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, rotateJointLocalX } from './lib/urdf';
 import { TABLE_SCHEMA, normalizePlan } from './lib/ai-plan';
 import JSZip from 'jszip';
 
@@ -377,8 +377,8 @@ function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChan
     </div>
     <div className="link-pose-tools">
       <div className="editor-title">Link 网格姿态</div>
-      <p>只旋转 visual / collision 网格，不改关节连接点。适合修正导出后单个 link 绕自身原点的翻转。</p>
-      <button type="button" className="settings-back" onClick={onFlipLink}>绕自身 X 轴翻 180°</button>
+      <p>旋转这个 link 的父关节坐标系，link 本身和后续子 link 会一起翻转。再点一次可撤销。</p>
+      <button type="button" className="settings-back link-flip-button" onClick={onFlipLink}>绕自身 X 轴翻 180°</button>
     </div>
     {incoming && <div className="joint-editor">
       <div className="editor-title">关联关节 · {incoming.name}</div>
@@ -782,6 +782,7 @@ export default function App() {
   const [secondaryPanel, setSecondaryPanel] = useState('diagnostics');
   const [expandedLink, setExpandedLink] = useState('');
   const [framePanelOpen, setFramePanelOpen] = useState(false);
+  const flipRestoreRef = useRef(new Map());
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [progress, setProgress] = useState(0);
@@ -907,6 +908,7 @@ export default function App() {
     setShowLinkFrames(false);
     setLinkFrameVisibility({});
     setExpandedLink('');
+    flipRestoreRef.current.clear();
     setHoverJoint('');
     setDirty(false);
     setMassDrafts(Object.fromEntries(parsed.links.map(link => [link.name, link.mass ?? ''])));
@@ -1085,12 +1087,18 @@ export default function App() {
       applyEditedXml(nextXml, `${link.name} 的质量与${incoming ? '关节' : '惯性'}参数已更新`);
     } catch (error) { setNotice(error.message); }
   }, [applyEditedXml, urdfText, massDrafts, massScaleInertia, jointDrafts]);
-  const flipLinkVisual = useCallback(link => {
+  const flipLinkFrame = useCallback(link => {
+    const incoming = report?.joints.find(joint => joint.child === link.name);
+    if (!incoming) { setNotice('根 link 没有父关节，不能绕自身原点翻转。'); return; }
     try {
-      const nextXml = updateUrdfLinkVisualTransform(urdfText, link.name, { rpy: [Math.PI, 0, 0] });
-      applyEditedXml(nextXml, `${link.name} 网格已绕自身 X 轴翻转 180°`);
+      const original = flipRestoreRef.current.get(link.name);
+      const nextXml = original ? updateUrdfJoint(urdfText, incoming.name, { rpy: original }) : rotateJointLocalX(urdfText, incoming.name, Math.PI);
+      const nextReport = applyEditedXml(nextXml, original ? `${link.name} 已回到原姿态` : `${link.name} 已翻 180°；再点一次回到原姿态`);
+      if (original) flipRestoreRef.current.delete(link.name); else flipRestoreRef.current.set(link.name, [...incoming.rpy]);
+      const nextJoint = nextReport.joints.find(joint => joint.name === incoming.name);
+      if (nextJoint) setJointDrafts(current => ({ ...current, [nextJoint.name]: { ...(current[nextJoint.name] || {}), type: nextJoint.type, lower: nextJoint.limit?.lower ?? '', upper: nextJoint.limit?.upper ?? '', effort: nextJoint.limit?.effort ?? '', velocity: nextJoint.limit?.velocity ?? '', axis: nextJoint.axis, origin: nextJoint.origin, rpy: nextJoint.rpy } }));
     } catch (error) { setNotice(error.message); }
-  }, [applyEditedXml, urdfText]);
+  }, [applyEditedXml, report, urdfText]);
   const applyTablePlan = useCallback(plan => {
     let nextXml = urdfText;
     plan.links.forEach(row => { nextXml = updateUrdfLinkMass(nextXml, row.name, row.mass, true); });
@@ -1223,7 +1231,7 @@ export default function App() {
             </div>}
           </>}
         </div>}
-        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className={`link-frame-control ${framePanelOpen ? 'open' : ''}`}><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>{framePanelOpen ? '红 X · 绿 Y · 蓝 Z' : '已收起 · 点击展开'}</small></div><div className="frame-control-actions"><button type="button" onClick={() => setFramePanelOpen(value => !value)} aria-expanded={framePanelOpen}>{framePanelOpen ? '收起' : '展开'}</button>{framePanelOpen && <><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></>}</div></div>{framePanelOpen && <div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div>}</div><div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}<LinkEditor link={link} incoming={report.joints.find(joint => joint.child === link.name)} mass={massDrafts[link.name]} scaleInertia={massScaleInertia[link.name] !== false} jointDraft={jointDrafts[report.joints.find(joint => joint.child === link.name)?.name]} onMassChange={value => setMassDraft(link.name, value)} onScaleChange={value => setMassScale(link.name, value)} onApplyAll={() => applyLinkEdits(link, report.joints.find(joint => joint.child === link.name))} onJointChange={changes => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) updateJointDraft(incoming.name, changes); }} onFlipLink={() => flipLinkVisual(link)} /></details>)}</div></>}</div>}
+        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className={`link-frame-control ${framePanelOpen ? 'open' : ''}`}><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>{framePanelOpen ? '红 X · 绿 Y · 蓝 Z' : '已收起 · 点击展开'}</small></div><div className="frame-control-actions"><button type="button" onClick={() => setFramePanelOpen(value => !value)} aria-expanded={framePanelOpen}>{framePanelOpen ? '收起' : '展开'}</button>{framePanelOpen && <><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></>}</div></div>{framePanelOpen && <div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div>}</div><div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}<LinkEditor link={link} incoming={report.joints.find(joint => joint.child === link.name)} mass={massDrafts[link.name]} scaleInertia={massScaleInertia[link.name] !== false} jointDraft={jointDrafts[report.joints.find(joint => joint.child === link.name)?.name]} onMassChange={value => setMassDraft(link.name, value)} onScaleChange={value => setMassScale(link.name, value)} onApplyAll={() => applyLinkEdits(link, report.joints.find(joint => joint.child === link.name))} onFlipLink={() => flipLinkFrame(link)} onJointChange={changes => { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) updateJointDraft(incoming.name, changes); }} /></details>)}</div></>}</div>}
         {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
         {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
         {secondaryPanel === 'ai' ? <AiPanel report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl} onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} onClose={() => setSecondaryPanel('diagnostics')} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('ai')}><span><Bot size={15} />AI 助手</span><small>URDF 解释与报告</small><ChevronDown size={15} /></button>}

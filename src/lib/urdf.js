@@ -424,6 +424,43 @@ export function updateUrdfLinkVisualTransform(xmlText, linkName, changes) {
   return new XMLSerializer().serializeToString(document);
 }
 
+export function rotateJointLocalX(xmlText, jointName, angle = Math.PI) {
+  const document = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const joint = [...document.querySelectorAll('joint')].find(node => node.getAttribute('name') === jointName);
+  if (!joint) throw new Error(`找不到 joint：${jointName}`);
+  let origin = [...joint.children].find(child => child.tagName.toLowerCase() === 'origin');
+  if (!origin) {
+    origin = document.createElement('origin');
+    joint.insertBefore(origin, joint.firstChild);
+  }
+  const [roll, pitch, yaw] = (origin.getAttribute('rpy') || '0 0 0').trim().split(/\s+/).map(Number);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  // URDF fixed-axis RPY: R = Rz(yaw) * Ry(pitch) * Rx(roll)
+  const R = [
+    [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+    [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+    [-sp, cp * sr, cp * cr],
+  ];
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const Rx = [[1, 0, 0], [0, ca, -sa], [0, sa, ca]];
+  const next = R.map((row, i) => [0, 1, 2].map(j => row.reduce((sum, value, k) => sum + value * Rx[k][j], 0)));
+  const nextPitch = Math.asin(Math.max(-1, Math.min(1, -next[2][0])));
+  let nextRoll;
+  let nextYaw;
+  if (Math.abs(Math.cos(nextPitch)) > 1e-6) {
+    nextRoll = Math.atan2(next[2][1], next[2][2]);
+    nextYaw = Math.atan2(next[1][0], next[0][0]);
+  } else {
+    nextRoll = Math.atan2(-next[1][2], next[1][1]);
+    nextYaw = 0;
+  }
+  const format = value => (Math.abs(value) < 1e-9 ? 0 : value).toFixed(6).replace(/\.?0+$/, '') || '0';
+  origin.setAttribute('rpy', [nextRoll, nextPitch, nextYaw].map(format).join(' '));
+  return new XMLSerializer().serializeToString(document);
+}
+
 export function updateUrdfJoint(xmlText, jointName, changes) {
   const document = new DOMParser().parseFromString(xmlText, 'application/xml');
   const joint = [...document.querySelectorAll('joint')].find(node => node.getAttribute('name') === jointName);

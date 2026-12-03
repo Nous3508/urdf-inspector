@@ -423,6 +423,8 @@ export default function RobotViewport({
         new STLLoader(manager).load(url, geometry => {
           geometry.computeVertexNormals();
           const mesh = new THREE.Mesh(geometry, material || new THREE.MeshStandardMaterial({ color: '#a7b7bc', metalness: 0.45, roughness: 0.42 }));
+          const meshMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          meshMaterials.filter(Boolean).forEach(item => { item.side = THREE.DoubleSide; });
           finishMesh(path, assetPath, mesh);
           done(mesh);
         }, undefined, error => { finishMesh(path, assetPath, null, error); done(null, error); });
@@ -465,8 +467,8 @@ export default function RobotViewport({
       linkAxesRef.current.forEach(helper => helper.scale.setScalar(linkAxisSize));
       camera.up.set(0, 0, 1);
       camera.position.copy(center).addScaledVector(direction, distance);
-      camera.near = Math.max(distance - sphereRadius * 1.5, 0.001);
-      camera.far = Math.max(distance + sphereRadius * 3, 100);
+      camera.near = Math.max(sphereRadius / 1000, 0.0001);
+      camera.far = Math.max(distance + sphereRadius * 10, 100);
       camera.lookAt(center);
       camera.updateProjectionMatrix();
       orbit.target.copy(center);
@@ -627,8 +629,8 @@ export default function RobotViewport({
       const direction = new THREE.Vector3(0.12, 1, 0.12).normalize();
       camera.up.set(0, 0, 1);
       camera.position.copy(center).addScaledVector(direction, distance);
-      camera.near = Math.max(distance - sphereRadius * 1.5, 0.001);
-      camera.far = Math.max(distance + sphereRadius * 3, 100);
+      camera.near = Math.max(sphereRadius / 1000, 0.0001);
+      camera.far = Math.max(distance + sphereRadius * 10, 100);
       camera.lookAt(center);
       camera.updateProjectionMatrix();
       orbit.target.copy(center);
