@@ -345,13 +345,12 @@ function JointRow({ joint, value, onChange, selected, onSelect, onHover }) {
   </div>;
 }
 
-function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChange, onScaleChange, onApplyMass, onJointChange, onApplyJoint }) {
+function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChange, onScaleChange, onApplyAll, onJointChange }) {
   return <>
     <div className="link-editor">
       <div className="editor-title">可编辑惯性参数</div>
       <label><span>质量 <em>kg</em></span><input type="number" min="0.000001" step="0.0001" value={mass ?? ''} onChange={event => onMassChange(event.target.value)} /></label>
       <label className="editor-check"><input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} /><span>按质量比例自动缩放惯量</span></label>
-      <button className="editor-apply" onClick={onApplyMass}>应用质量修改</button>
       <small>自动缩放假设几何形状和密度分布不变。需要改变质心或惯量分布时，请在源码或专用惯性编辑器中修改。</small>
     </div>
     {incoming && <div className="joint-editor">
@@ -360,9 +359,10 @@ function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChan
       <label><span>运动模式</span><select value={jointDraft?.type || incoming.type} onChange={event => onJointChange({ type: event.target.value })}><option value="continuous">continuous · 连续</option><option value="revolute">revolute · 限位旋转</option><option value="prismatic">prismatic · 移动</option><option value="fixed">fixed · 固定</option></select></label>
       <div className="editor-two-col"><label><span>下限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.lower ?? ''} onChange={event => onJointChange({ lower: event.target.value })} /></label><label><span>上限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.upper ?? ''} onChange={event => onJointChange({ upper: event.target.value })} /></label></div>
       <div className="editor-two-col"><label><span>最大力/推力</span><input type="number" step="0.01" value={jointDraft?.effort ?? ''} onChange={event => onJointChange({ effort: event.target.value })} /></label><label><span>最大速度</span><input type="number" step="0.01" value={jointDraft?.velocity ?? ''} onChange={event => onJointChange({ velocity: event.target.value })} /></label></div>
-      <button className="editor-apply" onClick={onApplyJoint}>应用关节修改</button>
       <small>旋转关节范围单位为 rad，移动关节范围单位为 m。</small>
     </div>}
+    <button className="editor-apply" onClick={onApplyAll}>应用修改</button>
+    <small>质量、惯性与关节参数会一起写入当前 URDF。</small>
   </>;
 }
 
@@ -943,6 +943,13 @@ export default function App() {
       applyEditedXml(nextXml, `${joint.name} 运动模式与限制参数已更新`);
     } catch (error) { setNotice(error.message); }
   }, [applyEditedXml, jointDrafts, urdfText]);
+  const applyLinkEdits = useCallback((link, incoming) => {
+    try {
+      let nextXml = updateUrdfLinkMass(urdfText, link.name, massDrafts[link.name], massScaleInertia[link.name] !== false);
+      if (incoming) nextXml = updateUrdfJoint(nextXml, incoming.name, jointDrafts[incoming.name] || {});
+      applyEditedXml(nextXml, `${link.name} 的质量与${incoming ? '关节' : '惯性'}参数已更新`);
+    } catch (error) { setNotice(error.message); }
+  }, [applyEditedXml, urdfText, massDrafts, massScaleInertia, jointDrafts]);
   const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
   const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
   const expandedLinkData = report?.links.find(link => link.name === expandedLink) || null;
@@ -1066,7 +1073,7 @@ export default function App() {
             </div>}
           </>}
         </div>}
-        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className="link-frame-control"><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>红 X · 绿 Y · 蓝 Z</small></div><div className="frame-control-actions"><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></div></div><div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div></div>{expandedLinkData && <div className="link-editor-drawer" ref={linkEditorRef}><div className="link-editor-head"><div><span className="eyebrow">LINK EDITOR</span><strong>{expandedLinkData.name}</strong></div><button type="button" className="link-editor-close" onClick={() => setExpandedLink('')}>收起</button></div><LinkEditor link={expandedLinkData} incoming={expandedIncoming} mass={massDrafts[expandedLinkData.name]} scaleInertia={massScaleInertia[expandedLinkData.name] !== false} jointDraft={jointDrafts[expandedIncoming?.name]} onMassChange={value => setMassDraft(expandedLinkData.name, value)} onScaleChange={value => setMassScale(expandedLinkData.name, value)} onApplyMass={() => applyMassEdit(expandedLinkData)} onJointChange={changes => { if (expandedIncoming) updateJointDraft(expandedIncoming.name, changes); }} onApplyJoint={() => { if (expandedIncoming) applyJointEdit(expandedIncoming); }} /></div>}
+        {sidebarTab === 'links' && <div className="control-panel"><div className="panel-title-row"><SectionHeading icon={Layers3} title="Link 结构" detail="质量、惯性与坐标系" /></div>{!report ? <div className="empty-state"><Layers3 size={24} /><p>导入模型后显示 Link</p></div> : <><div className="link-frame-control"><div className="frame-control-head"><div><strong>Link 坐标系</strong><small>红 X · 绿 Y · 蓝 Z</small></div><div className="frame-control-actions"><button onClick={() => { setShowLinkFrames(true); setAllLinkFrames(true); }}>全选</button><button onClick={() => { setShowLinkFrames(false); setAllLinkFrames(false); }}>隐藏</button></div></div><div className="frame-list">{report.links.filter(link => !['base_link', 'baseLink', 'BaseLink'].includes(link.name)).map(link => <label className="frame-row" key={`frame-${link.name}`}><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[link.name] !== false} onChange={event => { setShowLinkFrames(true); setLinkFrame(link.name, event.target.checked); }} /><span>{link.name}</span></label>)}</div></div>{expandedLinkData && <div className="link-editor-drawer" ref={linkEditorRef}><div className="link-editor-head"><div><span className="eyebrow">LINK EDITOR</span><strong>{expandedLinkData.name}</strong></div><button type="button" className="link-editor-close" onClick={() => setExpandedLink('')}>收起</button></div><LinkEditor link={expandedLinkData} incoming={expandedIncoming} mass={massDrafts[expandedLinkData.name]} scaleInertia={massScaleInertia[expandedLinkData.name] !== false} jointDraft={jointDrafts[expandedIncoming?.name]} onMassChange={value => setMassDraft(expandedLinkData.name, value)} onScaleChange={value => setMassScale(expandedLinkData.name, value)} onApplyAll={() => applyLinkEdits(expandedLinkData, expandedIncoming)} onJointChange={changes => { if (expandedIncoming) updateJointDraft(expandedIncoming.name, changes); }} /></div>}
         <div className="link-list">{report.links.map(link => <details open={expandedLink === link.name} className={`link-card ${selectedLink === link.name ? 'highlighted' : ''}`} key={link.name}><summary onClick={event => { event.preventDefault(); const next = expandedLink === link.name ? '' : link.name; setExpandedLink(next); if (next) { const incoming = report.joints.find(joint => joint.child === link.name); if (incoming) setSelectedJoint(incoming.name); } }}><span><Box size={14} />{link.name}</span><b>{link.mass?.toFixed(4) ?? '—'} kg</b><ChevronDown size={14} /></summary><div className="link-detail"><div><span>INERTIAL</span><strong>{link.inertial ? '已配置' : '缺失'}</strong></div><div><span>VISUAL</span><strong>{link.visual ? '已配置' : '缺失'}</strong></div><div><span>COLLISION</span><strong>{link.collision ? '已配置' : '缺失'}</strong></div><div><span>MESH</span><strong title={link.meshes.join('\n')}>{link.meshes.length ? (link.meshes.length > 1 ? `${link.meshes.length} meshes` : link.meshes[0]) : 'primitive / none'}</strong></div><div><span>GEOMETRY</span><strong title={link.visualGeometryDetail || ''}>{link.visualGeometryDetail || '—'}</strong></div><div><span>INERTIAL ORIGIN</span><strong>{link.inertial ? link.inertialOrigin.map(value => Number(value).toFixed(3)).join(' / ') : '—'}</strong></div></div>{link.inertia && <div className="link-inertia"><span>INERTIA TENSOR</span><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => `${key}=${link.inertia[key] ?? '—'}`).join('  ')}</code></div>}</details>)}</div></>}</div>}
         {sidebarTab === 'raw' && <div className="control-panel raw-panel"><div className="panel-title-row"><SectionHeading icon={FileCode2} title="URDF 源码" detail="当前选中的描述文件" /><Badge>{urdfText ? `${urdfText.length} chars` : 'EMPTY'}</Badge></div><pre>{urdfText || '导入模型后显示源码。'}</pre></div>}
         {secondaryPanel === 'diagnostics' ? <Diagnostics report={report} meshStatus={meshStatus} onRun={() => report && setReport(parseUrdf(urdfText, assetPaths, urdfPath))} /> : <button className="collapsed-panel-bar" onClick={() => setSecondaryPanel('diagnostics')}><span><Gauge size={15} />诊断结果</span><small>{metrics ? (metrics.errors ? `${metrics.errors} errors` : metrics.warnings ? `${metrics.warnings} warnings` : '通过') : '等待检查'}</small><ChevronDown size={15} /></button>}
