@@ -12,10 +12,10 @@ import JSZip from 'jszip';
 
 const DEMO_URDF = `<?xml version="1.0"?>
 <robot name="URDF Inspector Demo">
-  <link name="base_link"><inertial><mass value="2.4"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.04"/></inertial><visual><geometry><box size="0.4 0.4 0.18"/></geometry><material name="base"><color rgba="0.12 0.65 0.58 1"/></material></visual></link>
-  <link name="link_1"><inertial><mass value="1.1"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial><visual><geometry><cylinder radius="0.09" length="0.7"/></geometry><material name="steel"><color rgba="0.45 0.63 0.86 1"/></material></visual></link>
-  <link name="link_2"><inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial><visual><geometry><box size="0.65 0.16 0.16"/></geometry><material name="arm"><color rgba="0.80 0.82 0.85 1"/></material></visual></link>
-  <link name="tool"><inertial><mass value="0.25"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial><visual><geometry><box size="0.22 0.22 0.22"/></geometry><material name="tool"><color rgba="0.93 0.68 0.28 1"/></material></visual></link>
+  <link name="base_link"><inertial><mass value="2.4"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.04"/></inertial><visual><geometry><box size="0.4 0.4 0.18"/></geometry><material name="base"><color rgba="0.29 0.33 0.34 1"/></material></visual></link>
+  <link name="link_1"><inertial><mass value="1.1"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial><visual><geometry><cylinder radius="0.09" length="0.7"/></geometry><material name="steel"><color rgba="0.48 0.52 0.54 1"/></material></visual></link>
+  <link name="link_2"><inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial><visual><geometry><box size="0.65 0.16 0.16"/></geometry><material name="arm"><color rgba="0.70 0.73 0.72 1"/></material></visual></link>
+  <link name="tool"><inertial><mass value="0.25"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial><visual><geometry><box size="0.22 0.22 0.22"/></geometry><material name="tool"><color rgba="0.53 0.35 0.22 1"/></material></visual></link>
   <joint name="joint_1" type="revolute"><parent link="base_link"/><child link="link_1"/><origin xyz="0 0 0.09"/><axis xyz="0 0 1"/><limit lower="-3.14" upper="3.14" effort="10" velocity="2"/></joint>
   <joint name="joint_2" type="revolute"><parent link="link_1"/><child link="link_2"/><origin xyz="0 0 0.35"/><axis xyz="0 1 0"/><limit lower="-1.57" upper="1.57" effort="10" velocity="2"/></joint>
   <joint name="joint_3" type="prismatic"><parent link="link_2"/><child link="tool"/><origin xyz="0.44 0 0"/><axis xyz="1 0 0"/><limit lower="0" upper="0.2" effort="10" velocity="0.1"/></joint>
@@ -180,7 +180,7 @@ function SettingsPage({
 
   const resetSettings = () => {
     if (!window.confirm('恢复默认设置？API Key 也会被清除。')) return;
-    setTheme('dark');
+    setTheme('light');
     setRenderMode('solid');
     setShowGrid(true);
     setShowAxes(true);
@@ -359,13 +359,16 @@ function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChan
       <label className="editor-check"><input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} /><span>按质量比例自动缩放惯量</span></label>
       <small>按比例调整已有惯量分量，质心和惯量坐标系保持原值。</small>
     </div>
-    <div className="link-pose-tools">
-      <div className="editor-title">Link 网格姿态</div>
-      <p>旋转这个 link 的父关节坐标系，link 本身和后续子 link 会一起翻转。再点一次可撤销。</p>
-      <button type="button" className="settings-back link-flip-button" onClick={onFlipLink}>绕自身 X 轴翻 180°</button>
-    </div>
-    {incoming && <div className="joint-editor">
-      <div className="editor-title">关联关节 · {incoming.name}</div>
+    {incoming && <details className="inspection-disclosure inspection-advanced">
+      <summary>Link 姿态</summary>
+      <div className="link-pose-tools">
+        <p>父关节坐标系、此 Link 与子级一起翻转。再次点击可恢复。</p>
+        <button type="button" className="inspection-button link-flip-button" onClick={onFlipLink}>绕自身 X 轴翻转 180°</button>
+      </div>
+    </details>}
+    {incoming && <details className="inspection-disclosure inspection-advanced">
+      <summary>编辑关节参数</summary>
+      <div className="joint-editor">
       <div className="editor-axis-row">
         <div className="editor-axis-head"><span>旋转轴 XYZ</span><button type="button" className="axis-flip" onClick={() => onJointChange({ axis: (jointDraft?.axis || incoming.axis).map(value => -Number(value)) })}>反向</button></div>
         {vectorInputs(['X', 'Y', 'Z'], axisValue, updateAxis)}
@@ -376,10 +379,10 @@ function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChan
       <label><span>运动模式</span><select value={jointDraft?.type || incoming.type} onChange={event => onJointChange({ type: event.target.value })}><option value="continuous">continuous · 连续</option><option value="revolute">revolute · 限位旋转</option><option value="prismatic">prismatic · 移动</option><option value="fixed">fixed · 固定</option></select></label>
       <div className="editor-two-col"><label><span>下限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.lower ?? ''} onChange={event => onJointChange({ lower: event.target.value })} /></label><label><span>上限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.upper ?? ''} onChange={event => onJointChange({ upper: event.target.value })} /></label></div>
       <div className="editor-two-col"><label><span>最大力/推力</span><input type="number" step="0.01" value={jointDraft?.effort ?? ''} onChange={event => onJointChange({ effort: event.target.value })} /></label><label><span>最大速度</span><input type="number" step="0.01" value={jointDraft?.velocity ?? ''} onChange={event => onJointChange({ velocity: event.target.value })} /></label></div>
-      <small>旋转关节 rad；移动关节 m。</small>
-    </div>}
-    <button className="editor-apply" onClick={onApplyAll}>应用修改</button>
-    <small>质量、惯性与关节参数会一起写入当前 URDF。</small>
+        <small>旋转关节 rad；移动关节 m。</small>
+      </div>
+    </details>}
+    <button type="button" className="inspection-button inspection-apply" onClick={onApplyAll}>应用修改</button>
   </>;
 }
 
@@ -797,7 +800,7 @@ export default function App() {
   const editRevisionRef = useRef(0);
   const unsavedRef = useRef(false);
   const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('urdf-inspector-theme') || 'dark'; } catch { return 'dark'; }
+    try { return localStorage.getItem('urdf-inspector-theme') || 'light'; } catch { return 'light'; }
   });
 
   useEffect(() => () => revokeAssetUrls(assetUrls), [assetUrls]);
@@ -907,7 +910,7 @@ export default function App() {
   const rerunDiagnostics = useCallback(() => {
     if (!urdfText) return;
     setStaticReport(parseUrdf(urdfText, assetIndex, urdfPath));
-    setNotice('已重新检查 URDF');
+    setNotice('');
   }, [assetIndex, urdfPath, urdfText]);
 
   const toggleFullscreen = useCallback(async () => {
@@ -981,7 +984,7 @@ export default function App() {
     setJointValues(values);
     setSelectedJoint(parsed.joints.find(joint => joint.type !== 'fixed')?.name || parsed.joints[0]?.name || '');
     setFitSignal(value => value + 1);
-    setNotice(`${parsed.ok ? '已打开 URDF' : '已打开 URDF，请查看诊断'} · ${parsed.links.length} 个 Link / ${parsed.joints.length} 个关节`);
+    setNotice('');
   }, [confirmWorkspaceReplacement, previewModel]);
 
   const runImport = async (message, read) => {
@@ -1078,7 +1081,7 @@ export default function App() {
       setSelectedJoint('');
       setDirty(false);
       setPreviewModel(model);
-      setNotice(`已打开 ${model.format} 模型 · ${model.triangles.toLocaleString()} 个三角面`);
+      setNotice('');
     });
   };
 
@@ -1328,7 +1331,7 @@ export default function App() {
     /></div>}
     <div className="inspection-shell" inert={showSettings}>
       <header className="inspection-header">
-        <div className="inspection-brand"><span className="inspection-mark"><Box size={21} strokeWidth={1.65} /></span><strong>URDF Inspector</strong></div>
+        <div className="inspection-brand" aria-label="URDF Inspector"><span>URDF</span><strong>Inspector</strong></div>
         <div className="inspection-header-actions">
           {report && <button type="button" className="inspection-icon tree-switch" aria-label={showTree ? '收起模型结构' : '展开模型结构'} aria-expanded={showTree} title={showTree ? '收起模型结构' : '展开模型结构'} onClick={() => setTreeCollapsed(value => !value)}><PanelLeft size={17} /></button>}
           <div className="inspection-open-group">
@@ -1406,14 +1409,13 @@ export default function App() {
             {currentName && showAxes && <span className="inspection-axis-caption">{rootCaption} · Z 向上</span>}
             {!currentName && <div className="inspection-welcome viewport-empty">
               <div className="inspection-welcome-content">
-                <span className="inspection-welcome-mark"><Box size={30} strokeWidth={1.35} /></span>
-                <h1>打开模型，开始检查</h1>
-                <p>拖入 URDF、ZIP 或三维模型，即可离线查看。</p>
+                <h1>打开模型</h1>
+                <p>可将 URDF、ZIP 或三维模型拖到此处。</p>
                 <div className="inspection-welcome-actions">
                   <button type="button" className="inspection-button inspection-primary" onClick={() => inputRef.current?.click()}><FolderOpen size={17} /> 打开文件</button>
                   <button type="button" className="inspection-button" onClick={loadDemo}>加载演示模型</button>
                 </div>
-                <button type="button" className="inspection-text-button" onClick={() => folderInputRef.current?.click()}>选择 URDF 文件夹</button>
+                <button type="button" className="inspection-text-button" onClick={() => folderInputRef.current?.click()}>打开 URDF 文件夹…</button>
               </div>
             </div>}
             {previewStatus && <div className="inspection-viewport-message" role="status"><RefreshCw className="spin" size={18} /><span>{previewStatus}</span></div>}
@@ -1428,7 +1430,7 @@ export default function App() {
               <button type="button" aria-pressed={inspectorView === 'properties'} onClick={() => setInspectorView('properties')}>属性</button>
               <button type="button" aria-pressed={inspectorView === 'diagnostics'} onClick={() => setInspectorView('diagnostics')}>诊断 {issueCount > 0 && <b className={metrics.errors ? 'alert-count danger' : 'alert-count warning'}>{issueCount}</b>}</button>
               <button type="button" aria-pressed={inspectorView === 'source'} onClick={() => setInspectorView('source')}>源码</button>
-              <button type="button" className="assistant-tab" aria-pressed={inspectorView === 'assistant'} title="助手" aria-label="助手" onClick={() => setInspectorView('assistant')}><Bot size={16} /></button>
+              <button type="button" className="assistant-tab" aria-pressed={inspectorView === 'assistant'} onClick={() => setInspectorView('assistant')}>助手</button>
             </div>
             <div className="inspection-inspector-content">
               {inspectorView === 'diagnostics' && <DiagnosticPanel report={report} meshStatus={meshStatus} onRun={rerunDiagnostics} resolveTarget={resolveIssueTarget} onLocate={locateIssue} />}
@@ -1441,7 +1443,6 @@ export default function App() {
               {inspectorView === 'properties' && <div className="inspection-object">
                 {sidebarTab === 'links' && selectedRecord ? <>
                   <div className="inspection-object-heading">
-                    <span className="inspection-object-icon"><Box size={18} /></span>
                     <div><span>Link</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{selectedRecord.name}</h2></div>
                   </div>
                   <dl className="inspection-field-grid">
@@ -1449,26 +1450,25 @@ export default function App() {
                     <div><dt>惯量</dt><dd>{selectedRecord.inertial ? '已配置' : '缺失'}</dd></div>
                     <div><dt>可视几何</dt><dd>{selectedRecord.visual ? '已配置' : '缺失'}</dd></div>
                     <div><dt>碰撞几何</dt><dd>{selectedRecord.collision ? '已配置' : '缺失'}</dd></div>
-                    {selectedRecord.meshes.length > 0 && <div className="inspection-field-wide"><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].join(' · ')}</dd></div>}
+                    {selectedRecord.meshes.length > 0 && <div className="inspection-field-wide"><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
                   </dl>
                   {selectedRecord.inertia && <details className="inspection-disclosure"><summary>惯性张量 <small>kg·m²</small></summary><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => key + ' = ' + (selectedRecord.inertia[key] ?? '—')).join('\n')}</code></details>}
                   {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span>{incomingJoint.name}</span><ChevronRight size={15} /></button>}
                   <label className="inspection-frame-toggle"><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[selectedRecord.name] !== false} onChange={event => { if (event.target.checked) setShowLinkFrames(true); setLinkFrame(selectedRecord.name, event.target.checked); }} /> 显示此 Link 坐标系</label>
-                  <LinkEditor link={selectedRecord} incoming={incomingJoint} mass={massDrafts[selectedRecord.name]} scaleInertia={massScaleInertia[selectedRecord.name] !== false}
+                  <LinkEditor key={selectedRecord.name} link={selectedRecord} incoming={incomingJoint} mass={massDrafts[selectedRecord.name]} scaleInertia={massScaleInertia[selectedRecord.name] !== false}
                     jointDraft={jointDrafts[incomingJoint?.name]} onMassChange={value => setMassDraft(selectedRecord.name, value)} onScaleChange={value => setMassScale(selectedRecord.name, value)}
                     onApplyAll={() => applyLinkEdits(selectedRecord, incomingJoint)} onFlipLink={() => flipLinkFrame(selectedRecord)}
                     onJointChange={changes => incomingJoint && updateJointDraft(incomingJoint.name, changes)} />
                 </> : currentJoint ? <>
                   <div className="inspection-object-heading">
-                    <span className="inspection-object-icon"><SlidersHorizontal size={18} /></span>
-                    <div><span>关节</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div><Badge tone="teal">{currentJoint.type}</Badge>
+                    <div><span>关节</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div><span className="inspection-object-type">{currentJoint.type}</span>
                   </div>
                   <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
                   <dl className="inspection-field-grid">
                     <div className="inspection-field-wide"><dt>父 Link → 子 Link</dt><dd>{currentJoint.parent} → {currentJoint.child}</dd></div>
-                    <div><dt>轴向 XYZ</dt><dd>{currentJoint.axis.map(value => Number(value).toFixed(2)).join(' / ')}</dd></div>
-                    <div><dt>位置 XYZ · m</dt><dd>{currentJoint.origin.map(value => Number(value).toFixed(3)).join(' / ')}</dd></div>
-                    <div><dt>姿态 RPY · rad</dt><dd>{currentJoint.rpy.map(value => Number(value).toFixed(3)).join(' / ')}</dd></div>
+                    <div><dt>轴向 XYZ</dt><dd className="inspection-vector">{currentJoint.axis.map((value, axis) => <span key={axis}>{Number(value).toFixed(2)}</span>)}</dd></div>
+                    <div><dt>位置 XYZ · m</dt><dd className="inspection-vector">{currentJoint.origin.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
+                    <div><dt>姿态 RPY · rad</dt><dd className="inspection-vector">{currentJoint.rpy.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
                     <div><dt>力 / 速度</dt><dd>{currentJoint.limit ? (currentJoint.limit.effort ?? '—') + (currentJoint.type === 'prismatic' ? ' N' : ' N·m') + ' · ' + (currentJoint.limit.velocity ?? '—') + (currentJoint.type === 'prismatic' ? ' m/s' : ' rad/s') : '—'}</dd></div>
                   </dl>
                   {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span>{selectedRecord.name}</span><ChevronRight size={15} /></button>}

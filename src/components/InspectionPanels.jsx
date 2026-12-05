@@ -35,6 +35,15 @@ function buildTree(links, joints, folded) {
   return rows;
 }
 
+function StructureName({ name }) {
+  const characters = Array.from(name);
+  if (characters.length <= 15) return <span className="structure-name">{name}</span>;
+  return <span className="structure-name">
+    <span className="structure-name-prefix">{characters.slice(0, -11).join('')}</span>
+    <span className="structure-name-tail">{characters.slice(-11).join('')}</span>
+  </span>;
+}
+
 export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint }) {
   const [mode, setMode] = useState('links');
   const [query, setQuery] = useState('');
@@ -77,13 +86,13 @@ export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint
             </button>
           ) : <span className="tree-disclosure" aria-hidden="true" />}
           <button className="structure-object" type="button" aria-pressed={selectedLink === row.name} onClick={() => onLink(row.name)} title={row.name}>
-            <Box size={15} /><span>{row.name || '未命名 Link'}</span>
+            <Box size={15} /><StructureName name={row.name || '未命名 Link'} />
           </button>
         </div>
       )) : joints.map((joint, index) => (
         <div className={'structure-row joint-row' + (selectedJoint === joint.name ? ' is-selected' : '')} key={joint.name + index}>
           <button className="structure-object" type="button" aria-pressed={selectedJoint === joint.name} onClick={() => onJoint(joint.name)} title={joint.name}>
-            <SlidersHorizontal size={15} /><span>{joint.name || '未命名关节'}</span><small>{joint.type}</small>
+            <SlidersHorizontal size={15} /><StructureName name={joint.name || '未命名关节'} /><small>{joint.type}</small>
           </button>
         </div>
       ))}

@@ -212,7 +212,7 @@ export default function RobotViewport({
     const mount = mountRef.current;
     if (!mount) return undefined;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#071014');
+    scene.background = new THREE.Color('#242624');
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
     camera.up.set(0, 0, 1);
@@ -245,7 +245,7 @@ export default function RobotViewport({
     key.position.set(4, 8, 6);
     key.castShadow = true;
     scene.add(key);
-    const rim = new THREE.PointLight('#6096F8', 0.85, 10);
+    const rim = new THREE.PointLight('#EFF3ED', 0.6, 10);
     rim.name = 'helper-rim';
     rim.position.set(-3, 2, -2);
     scene.add(rim);
@@ -429,7 +429,7 @@ export default function RobotViewport({
     const scene = sceneRef.current;
     if (!scene) return;
     const isLight = theme === 'light';
-    scene.background.set(isLight ? '#C3CDD4' : '#15191D');
+    scene.background.set(isLight ? '#E3E6E1' : '#252725');
     const grid = scene.getObjectByName('helper-grid');
     if (grid?.material) {
       const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
@@ -437,8 +437,8 @@ export default function RobotViewport({
         // GridHelper bakes dark teal vertex colors; turn them off so the grid can
         // follow the theme instead of staying dark in light mode.
         material.vertexColors = false;
-        material.color?.set(isLight ? '#788894' : '#6C7B85');
-        material.opacity = isLight ? 0.34 : 0.23;
+        material.color?.set(isLight ? '#6B756F' : '#838D85');
+        material.opacity = isLight ? 0.22 : 0.18;
         material.needsUpdate = true;
       });
     }
@@ -447,7 +447,7 @@ export default function RobotViewport({
     const key = scene.getObjectByName('helper-key');
     if (key) key.intensity = isLight ? 2.2 : 2.35;
     const rim = scene.getObjectByName('helper-rim');
-    if (rim) rim.intensity = isLight ? 0.45 : 0.9;
+    if (rim) rim.intensity = isLight ? 0.38 : 0.58;
     const floor = scene.getObjectByName('helper-floor');
     if (floor?.material) floor.material.opacity = isLight ? 0.1 : 0.22;
     scheduleRenderRef.current?.();
@@ -659,8 +659,8 @@ export default function RobotViewport({
             : originalMaterial.clone();
           const materials = Array.isArray(cloneMaterial) ? cloneMaterial : [cloneMaterial];
           materials.forEach(material => {
-            material.color?.set('#6096F8');
-            material.emissive?.set('#6096F8');
+            material.color?.lerp(new THREE.Color('#799B8F'), 0.45);
+            material.emissive?.set('#445B54');
             if ('emissiveIntensity' in material) material.emissiveIntensity = 0.8;
           });
           entries.push({ object: child, original: originalMaterial, highlight: cloneMaterial });
