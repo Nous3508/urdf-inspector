@@ -13,7 +13,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "desktop:build": "powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1",
     "test:smoke": "node scripts/smoke-test.mjs",
-    "test": "npm run test:smoke"
+    "test": "node --test tests/asset-paths.test.mjs && npm run test:smoke"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",

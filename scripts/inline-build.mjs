@@ -18,7 +18,7 @@ const distFile = reference => join(distDir, reference.replace(/^\.?\//, ''));
 const escapeForScript = source => source.replace(/<\/script/gi, '<\\/script');
 const escapeForStyle = source => source.replace(/<\/style/gi, '<\\/style');
 
-let html = await readFile(indexPath, 'utf8');
+let html = (await readFile(indexPath, 'utf8')).replace(/\r+\n/g, '\n');
 
 const scriptMatch = html.match(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/i);
 if (!scriptMatch) throw new Error('[inline-build] 没有找到带 src 的 script 标签，无法生成自包含页面。');

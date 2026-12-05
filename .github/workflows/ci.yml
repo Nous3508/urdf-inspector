@@ -24,7 +24,7 @@ jobs:
         run: npm run build
 
       - name: Smoke test
-        run: npm run test:smoke
+        run: npm test
 
       - name: Package WebView2 desktop
         run: npm run desktop:build

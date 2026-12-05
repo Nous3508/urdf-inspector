@@ -8,20 +8,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import URDFLoader from 'urdf-loader';
 import { resolveAssetPath } from '../lib/urdf';
 
-function rewriteAssetReferences(xml, urdfPath, assetPaths) {
-  return xml.replace(/(filename\s*=\s*["'])(.*?)(["'])/gi, (match, prefix, reference, suffix) => {
-    const resolved = resolveAssetPath(urdfPath, reference, assetPaths);
-    const found = assetPaths.find(path => path.toLowerCase() === resolved.toLowerCase());
-    return found ? `${prefix}${found}${suffix}` : match;
-  });
-}
+const UNRESOLVED_MESH = 'urdf-inspector:unresolved:';
 
 /**
- * 网格加载前把非法的 origin/axis 归零。
- * urdf-loader 遇到 "0 0" 这类残缺向量会算出 NaN 变换，导致整个模型的包围盒变成 NaN，
- * 相机随之中招、视口直接空白。静态检查仍然会把这些值报出来，但视图先保证能看。
+ * Resolve meshes before urdf-loader strips package names. Repair malformed
+ * transforms for rendering only; diagnostics still examine the original XML.
  */
-function sanitizeForViewer(xml) {
+function prepareViewerXml(xml, urdfPath, assets) {
   try {
     const document = new DOMParser().parseFromString(xml, 'application/xml');
     if (document.querySelector('parsererror')) return xml;
@@ -31,6 +24,15 @@ function sanitizeForViewer(xml) {
       return parts.length === 3 && parts.every(part => Number.isFinite(Number(part)));
     };
     let changed = false;
+    document.querySelectorAll('mesh[filename]').forEach(node => {
+      const reference = node.getAttribute('filename');
+      const resolved = resolveAssetPath(urdfPath, reference, assets);
+      const path = resolved || UNRESOLVED_MESH + encodeURIComponent(reference);
+      if (path !== reference) {
+        node.setAttribute('filename', path);
+        changed = true;
+      }
+    });
     document.querySelectorAll('origin').forEach(node => {
       for (const attribute of ['xyz', 'rpy']) {
         const raw = node.getAttribute(attribute);
@@ -54,19 +56,54 @@ function sanitizeForViewer(xml) {
 }
 
 function applyRenderMode(root, mode) {
+  const wireframe = mode === 'wireframe';
+  const flatShading = mode === 'flat';
+  const transparent = mode === 'xray';
+  const opacity = transparent ? 0.32 : 1;
   root.traverse(object => {
-    if (object.isMesh && object.material) {
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach(material => {
-        material.wireframe = mode === 'wireframe';
-        material.flatShading = mode === 'flat';
-        material.transparent = mode === 'xray';
-        material.opacity = mode === 'xray' ? 0.32 : 1;
-        material.depthWrite = mode !== 'xray';
-        material.needsUpdate = true;
-      });
-    }
+    if (!object.isMesh || !object.material) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach(material => {
+      if (material.wireframe === wireframe && material.flatShading === flatShading
+          && material.transparent === transparent && material.opacity === opacity
+          && material.depthWrite === !transparent) return;
+      material.wireframe = wireframe;
+      material.flatShading = flatShading;
+      material.transparent = transparent;
+      material.opacity = opacity;
+      material.depthWrite = !transparent;
+      material.needsUpdate = true;
+    });
   });
+}
+
+function clearHighlight(entries) {
+  entries.forEach(({ object, original, highlight }) => {
+    object.material = original;
+    const materials = Array.isArray(highlight) ? highlight : [highlight];
+    materials.forEach(material => material.dispose());
+  });
+  entries.length = 0;
+}
+
+function frameBounds(bounds, camera, orbit) {
+  const center = bounds.getCenter(new THREE.Vector3());
+  const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.01);
+  const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+  const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * (camera.aspect || 1));
+  const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.12;
+  const direction = new THREE.Vector3(0.7, 1, 0.62).normalize();
+  camera.up.set(0, 0, 1);
+  camera.position.copy(center).addScaledVector(direction, distance);
+  camera.near = Math.max(radius / 1000, 0.0001);
+  camera.far = Math.max(distance + radius * 10, 100);
+  camera.lookAt(center);
+  camera.updateProjectionMatrix();
+  orbit.target.copy(center);
+  orbit.minDistance = Math.max(radius / 100, 0.001);
+  orbit.maxDistance = Math.max(distance * 8, 1);
+  orbit.update();
+  return radius;
 }
 
 function disposeObject(root) {
@@ -85,6 +122,7 @@ export default function RobotViewport({
   previewObject = null,
   urdfPath,
   assetPaths,
+  assetIndex,
   assetUrls,
   jointValues,
   showGrid,
@@ -103,6 +141,7 @@ export default function RobotViewport({
   theme = 'dark',
   upAxis = 'z',
   highlightedLink = '',
+  onSelectLink,
 }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
@@ -113,7 +152,9 @@ export default function RobotViewport({
   const userInteractedRef = useRef(false);
   const orbitRef = useRef(null);
   const cameraRef = useRef(null);
-  const frameRef = useRef(null);
+  const scheduleRenderRef = useRef(null);
+  const onSelectLinkRef = useRef(onSelectLink);
+  const renderModeRef = useRef(renderMode);
   const linkAxesRef = useRef(new Map());
   const gizmoGroupRef = useRef(null);
   const gizmoSceneRef = useRef(null);
@@ -122,6 +163,14 @@ export default function RobotViewport({
   const fittedCameraRef = useRef(null);
   const rendererRef = useRef(null);
   const [fatal, setFatal] = useState('');
+
+  useEffect(() => {
+    onSelectLinkRef.current = onSelectLink;
+  }, [onSelectLink]);
+
+  useEffect(() => {
+    renderModeRef.current = renderMode;
+  }, [renderMode]);
 
   const measureRobotBounds = root => {
     // 只统计可见网格的几何包围盒，避免把坐标轴、辅助线或空对象算进去。
@@ -167,7 +216,7 @@ export default function RobotViewport({
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
     camera.up.set(0, 0, 1);
-    camera.position.set(2.4, 2.8, 1.8);
+    camera.position.set(2.8, 3.8, 2.6);
     cameraRef.current = camera;
 
     let renderer;
@@ -201,9 +250,9 @@ export default function RobotViewport({
     rim.position.set(-3, 2, -2);
     scene.add(rim);
 
-    const grid = new THREE.GridHelper(5, 20, '#1d4f54', '#11272d');
+    const grid = new THREE.GridHelper(5, 16);
     grid.material.transparent = true;
-    grid.material.opacity = 0.55;
+    grid.material.depthWrite = false;
     // URDF/SolidWorks world convention in this project is XY horizontal and Z-up.
     grid.rotation.x = Math.PI / 2;
     grid.name = 'helper-grid';
@@ -258,64 +307,118 @@ export default function RobotViewport({
     orbit.target.set(0, 0, 0.4);
     orbitRef.current = orbit;
 
-    const resize = () => {
-      const width = mount.clientWidth || 640;
-      const height = mount.clientHeight || 520;
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      renderer.setSize(width, height, false);
-    };
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(mount);
-    resize();
-
-    const animate = () => {
-      frameRef.current = requestAnimationFrame(animate);
+    const canvas = renderer.domElement;
+    const logicalSize = new THREE.Vector2();
+    const baseQuaternion = new THREE.Quaternion();
+    let frame = null;
+    let renderFailed = false;
+    const render = () => {
+      frame = null;
       try {
+        // Damping emits another change while the camera is still moving.
         orbit.update();
-        const drawingSize = new THREE.Vector2();
-        renderer.getDrawingBufferSize(drawingSize);
+        renderer.getSize(logicalSize);
         renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, drawingSize.x, drawingSize.y);
+        renderer.setViewport(0, 0, logicalSize.x, logicalSize.y);
         renderer.clear();
         renderer.render(scene, camera);
+        if (!gizmoScene.visible) return;
+        const gizmoSize = Math.min(88, Math.floor(logicalSize.x * 0.26), Math.floor(logicalSize.y * 0.2));
+        if (gizmoSize < 20) return;
+        const gizmoMargin = 14;
         renderer.clearDepth();
-        const gizmoSize = Math.min(Math.round(104 * Math.min(window.devicePixelRatio, 2)), Math.round(drawingSize.x * 0.2), Math.round(drawingSize.y * 0.2));
-        const gizmoMargin = Math.round(16 * Math.min(window.devicePixelRatio, 2));
-        const target = orbit.target;
-        gizmoCamera.position.copy(camera.position).sub(target).normalize().multiplyScalar(3);
+        gizmoCamera.position.copy(camera.position).sub(orbit.target).normalize().multiplyScalar(3);
         gizmoCamera.up.copy(camera.up);
         gizmoCamera.lookAt(0, 0, 0);
-        const baseLink = robotRef.current?.links?.base_link || robotRef.current?.links?.baseLink || robotRef.current?.links?.BaseLink;
-        if (baseLink) {
-          // 场景已经是 Z-up，方向标直接跟随 base_link 的世界姿态即可；
-          // 之前额外叠加的 X 轴 90° 旋转会让 Y 显示为朝上，与 Z-up 约定相反。
-          const baseQuaternion = new THREE.Quaternion();
-          baseLink.getWorldQuaternion(baseQuaternion);
-          gizmoGroup.quaternion.copy(baseQuaternion);
-        }
-        gizmoCamera.updateProjectionMatrix();
+        const root = robotRef.current;
+        gizmoGroup.quaternion.copy(root ? root.getWorldQuaternion(baseQuaternion) : baseQuaternion.identity());
         renderer.setScissor(gizmoMargin, gizmoMargin, gizmoSize, gizmoSize);
         renderer.setViewport(gizmoMargin, gizmoMargin, gizmoSize, gizmoSize);
         renderer.setScissorTest(true);
         renderer.render(gizmoScene, gizmoCamera);
         renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, drawingSize.x, drawingSize.y);
+        renderer.setViewport(0, 0, logicalSize.x, logicalSize.y);
       } catch (error) {
-        cancelAnimationFrame(frameRef.current);
+        renderFailed = true;
+        if (frame !== null) cancelAnimationFrame(frame);
         onError?.(error);
       }
     };
-    animate();
+    const scheduleRender = () => {
+      if (frame === null && !renderFailed) frame = requestAnimationFrame(render);
+    };
+    scheduleRenderRef.current = scheduleRender;
+    orbit.addEventListener('change', scheduleRender);
+
+    const resize = () => {
+      const width = mount.clientWidth || 640;
+      const height = mount.clientHeight || 520;
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+      scheduleRender();
+    };
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(mount);
+    window.addEventListener('resize', resize);
+    resize();
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let clickStart = null;
+    const startClick = event => {
+      clickStart = event.isPrimary && event.button === 0
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+        : null;
+    };
+    const cancelClick = () => { clickStart = null; };
+    const trackClick = event => {
+      if (clickStart?.id === event.pointerId
+          && Math.hypot(event.clientX - clickStart.x, event.clientY - clickStart.y) > 5) cancelClick();
+    };
+    const selectLink = event => {
+      trackClick(event);
+      const isClick = clickStart?.id === event.pointerId;
+      cancelClick();
+      const notify = onSelectLinkRef.current;
+      const robot = robotRef.current;
+      if (!isClick || !robot || !notify) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+      robot.updateMatrixWorld(true);
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObject(robot, true).find(item => item.object.isMesh && item.object.visible);
+      let link = hit?.object;
+      while (link && !link.isURDFLink) link = link.parent;
+      if (link?.urdfName) notify(link.urdfName);
+    };
+    canvas.addEventListener('pointerdown', startClick);
+    canvas.addEventListener('pointermove', trackClick);
+    canvas.addEventListener('pointerup', selectLink);
+    canvas.addEventListener('pointercancel', cancelClick);
 
     return () => {
-      cancelAnimationFrame(frameRef.current);
+      if (frame !== null) cancelAnimationFrame(frame);
+      scheduleRenderRef.current = null;
       resizeObserver.disconnect();
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('pointerdown', startClick);
+      canvas.removeEventListener('pointermove', trackClick);
+      canvas.removeEventListener('pointerup', selectLink);
+      canvas.removeEventListener('pointercancel', cancelClick);
+      orbit.removeEventListener('change', scheduleRender);
       orbit.removeEventListener('start', markInteraction);
       orbit.dispose();
+      disposeObject(grid);
+      disposeObject(axes);
+      disposeObject(floor);
+      disposeObject(gizmoScene);
       renderer.dispose();
       rendererRef.current = null;
-      mount.removeChild(renderer.domElement);
+      mount.removeChild(canvas);
       scene.clear();
       gizmoScene.clear();
       gizmoSceneRef.current = null;
@@ -326,7 +429,7 @@ export default function RobotViewport({
     const scene = sceneRef.current;
     if (!scene) return;
     const isLight = theme === 'light';
-    scene.background.set(isLight ? '#B4BFC8' : '#141518');
+    scene.background.set(isLight ? '#C3CDD4' : '#15191D');
     const grid = scene.getObjectByName('helper-grid');
     if (grid?.material) {
       const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
@@ -334,8 +437,8 @@ export default function RobotViewport({
         // GridHelper bakes dark teal vertex colors; turn them off so the grid can
         // follow the theme instead of staying dark in light mode.
         material.vertexColors = false;
-        material.color?.set(isLight ? '#8E9BA5' : '#3E454C');
-        material.opacity = isLight ? 0.82 : 0.55;
+        material.color?.set(isLight ? '#788894' : '#6C7B85');
+        material.opacity = isLight ? 0.34 : 0.23;
         material.needsUpdate = true;
       });
     }
@@ -347,32 +450,24 @@ export default function RobotViewport({
     if (rim) rim.intensity = isLight ? 0.45 : 0.9;
     const floor = scene.getObjectByName('helper-floor');
     if (floor?.material) floor.material.opacity = isLight ? 0.1 : 0.22;
+    scheduleRenderRef.current?.();
   }, [theme]);
 
   useEffect(() => {
     if (gizmoGroupRef.current) gizmoGroupRef.current.quaternion.identity();
+    scheduleRenderRef.current?.();
   }, [upAxis]);
 
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || !rendererRef.current) return undefined;
     if (!urdfText) {
-      if (robotRef.current) {
-        scene.remove(robotRef.current);
-        disposeObject(robotRef.current);
-        robotRef.current = null;
-      }
+      scheduleRenderRef.current?.();
       return undefined;
     }
-    if (robotRef.current) {
-      scene.remove(robotRef.current);
-      disposeObject(robotRef.current);
-    }
-    robotRef.current = null;
-
-    const rewritten = rewriteAssetReferences(urdfText, urdfPath, assetPaths);
-    const viewerXml = sanitizeForViewer(rewritten);
-    const loader = new URDFLoader();
+    const viewerXml = prepareViewerXml(urdfText, urdfPath, assetIndex ?? assetPaths);
+    const manager = new THREE.LoadingManager(() => scheduleRenderRef.current?.());
+    const loader = new URDFLoader(manager);
     loader.parseVisual = true;
     loader.parseCollision = false;
     let loadedMeshes = 0;
@@ -402,6 +497,8 @@ export default function RobotViewport({
         }
       }
       onMeshStatus?.({ expected: expectedMeshCount, loaded: loadedMeshes, failed: failedMeshes, pending: Math.max(0, expectedMeshCount - loadedMeshes - failedMeshes) });
+      if (object) applyRenderMode(object, renderModeRef.current);
+      scheduleRenderRef.current?.();
       if (loadedMeshes + failedMeshes >= expectedMeshCount) {
         setMeshRevision(value => value + 1);
         requestAnimationFrame(() => {
@@ -410,38 +507,42 @@ export default function RobotViewport({
       }
     };
     loader.loadMeshCb = (path, manager, material, done) => {
-      const clean = path.split('?')[0];
-      const assetPath = assetPaths.find(candidate => candidate.toLowerCase() === clean.toLowerCase()) || resolveAssetPath(urdfPath, clean, assetPaths);
-      const url = assetUrls.get(assetPath) || assetUrls.get(clean);
+      const unresolved = path.startsWith(UNRESOLVED_MESH);
+      const assetPath = unresolved ? null : path;
+      const reference = unresolved ? decodeURIComponent(path.slice(UNRESOLVED_MESH.length)) : path;
+      const complete = (object, error) => {
+        if (disposed) {
+          if (object) disposeObject(object);
+          return;
+        }
+        finishMesh(reference, assetPath, object, error);
+        done(object, error);
+      };
+      const url = assetUrls.get(assetPath);
       if (!url) {
-        const error = new Error(`找不到网格文件 ${path}`);
-        finishMesh(path, assetPath, null, error);
-        done(null, error);
+        complete(null, new Error(`找不到网格文件 ${reference}`));
         return;
       }
+      const fail = error => complete(null, error);
       if (/\.stl$/i.test(assetPath)) {
         new STLLoader(manager).load(url, geometry => {
           geometry.computeVertexNormals();
           const mesh = new THREE.Mesh(geometry, material || new THREE.MeshStandardMaterial({ color: '#a7b7bc', metalness: 0.45, roughness: 0.42 }));
           const meshMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           meshMaterials.filter(Boolean).forEach(item => { item.side = THREE.DoubleSide; });
-          finishMesh(path, assetPath, mesh);
-          done(mesh);
-        }, undefined, error => { finishMesh(path, assetPath, null, error); done(null, error); });
+          complete(mesh);
+        }, undefined, fail);
       } else if (/\.dae$/i.test(assetPath)) {
-        new ColladaLoader(manager).load(url, result => { finishMesh(path, assetPath, result.scene); done(result.scene); }, undefined, error => { finishMesh(path, assetPath, null, error); done(null, error); });
+        new ColladaLoader(manager).load(url, result => complete(result.scene), undefined, fail);
       } else if (/\.obj$/i.test(assetPath)) {
         new OBJLoader(manager).load(url, result => {
           if (material) result.traverse(child => { if (child.isMesh) child.material = material; });
-          finishMesh(path, assetPath, result);
-          done(result);
-        }, undefined, error => { finishMesh(path, assetPath, null, error); done(null, error); });
+          complete(result);
+        }, undefined, fail);
       } else if (/\.(glb|gltf)$/i.test(assetPath)) {
-        new GLTFLoader(manager).load(url, result => { finishMesh(path, assetPath, result.scene); done(result.scene); }, undefined, error => { finishMesh(path, assetPath, null, error); done(null, error); });
+        new GLTFLoader(manager).load(url, result => complete(result.scene), undefined, fail);
       } else {
-        const error = new Error(`暂不支持网格格式 ${assetPath}`);
-        finishMesh(path, assetPath, null, error);
-        done(null, error);
+        fail(new Error(`暂不支持网格格式 ${assetPath}`));
       }
     };
 
@@ -450,31 +551,11 @@ export default function RobotViewport({
       const camera = cameraRef.current;
       const orbit = orbitRef.current;
       if (!robot || !camera || !orbit) return false;
-      robot.updateMatrixWorld(true);
       const bounds = measureRobotBounds(robot);
       if (bounds.isEmpty()) return false;
-      const center = bounds.getCenter(new THREE.Vector3());
-      const size = bounds.getSize(new THREE.Vector3());
-      const sphereRadius = Math.max(size.length() / 2, 0.01);
-      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
-      const aspect = camera.aspect || 1;
-      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect);
-      const limitingFov = Math.min(verticalFov, horizontalFov);
-      // 包围球完整进入视锥所需的距离；1.12 留一点边距。
-      const distance = sphereRadius / Math.sin(limitingFov / 2) * 1.12;
-      const direction = new THREE.Vector3(0.12, 1, 0.12).normalize();
-      const linkAxisSize = Math.max(sphereRadius * 0.12, 0.02);
-      linkAxesRef.current.forEach(helper => helper.scale.setScalar(linkAxisSize));
-      camera.up.set(0, 0, 1);
-      camera.position.copy(center).addScaledVector(direction, distance);
-      camera.near = Math.max(sphereRadius / 1000, 0.0001);
-      camera.far = Math.max(distance + sphereRadius * 10, 100);
-      camera.lookAt(center);
-      camera.updateProjectionMatrix();
-      orbit.target.copy(center);
-      orbit.minDistance = Math.max(sphereRadius / 100, 0.001);
-      orbit.maxDistance = Math.max(distance * 8, 1);
-      orbit.update();
+      const radius = frameBounds(bounds, camera, orbit);
+      linkAxesRef.current.forEach(helper => helper.scale.setScalar(Math.max(radius * 0.12, 0.02)));
+      scheduleRenderRef.current?.();
       return true;
     };
 
@@ -518,7 +599,7 @@ export default function RobotViewport({
       }
     });
     scene.add(robot);
-    applyRenderMode(robot, renderMode);
+    applyRenderMode(robot, renderModeRef.current);
     if (isNewImport) {
       // expectedMeshCount 有时拿不到（例如 XACRO 或路径没被计入），
       // 先延迟一次对焦；网格晚到时还有一次 1.2 秒后的兜底。
@@ -533,30 +614,37 @@ export default function RobotViewport({
       });
     };
     syncValues();
+    scheduleRenderRef.current?.();
     return () => {
       disposed = true;
       fitTimers.forEach(timer => clearTimeout(timer));
       if (robotFitRef.current === fitCamera) robotFitRef.current = null;
       if (robotRef.current === robot) {
+        clearHighlight(highlightedMaterialsRef.current);
         scene.remove(robot);
         disposeObject(robot);
         robotRef.current = null;
+        linkAxesRef.current.clear();
+        scheduleRenderRef.current?.();
       }
     };
-  }, [urdfText, urdfPath, assetPaths, assetUrls, expectedMeshCount, onLoad, onError, onMeshLoad, onMeshError, onMeshStatus, upAxis]);
+  }, [urdfText, urdfPath, assetPaths, assetIndex, assetUrls, expectedMeshCount, onLoad, onError, onMeshLoad, onMeshError, onMeshStatus, upAxis]);
 
   useEffect(() => {
     linkAxesRef.current.forEach((helper, name) => {
       helper.visible = showLinkFrames && linkFrameVisibility[name] !== false;
     });
+    scheduleRenderRef.current?.();
   }, [showLinkFrames, linkFrameVisibility, robotReady]);
 
   useEffect(() => {
-    highlightedMaterialsRef.current.forEach(({ object, material }) => {
-      object.material = material;
-    });
-    highlightedMaterialsRef.current = [];
-    const link = robotRef.current?.links?.[highlightedLink];
+    const robot = robotRef.current;
+    if (!robot) return;
+    const entries = highlightedMaterialsRef.current;
+    clearHighlight(entries);
+    applyRenderMode(robot, renderMode);
+    const link = robot.links?.[highlightedLink];
+    scheduleRenderRef.current?.();
     if (!link) return;
 
     const highlightOwnLink = node => {
@@ -575,7 +663,7 @@ export default function RobotViewport({
             material.emissive?.set('#6096F8');
             if ('emissiveIntensity' in material) material.emissiveIntensity = 0.8;
           });
-          highlightedMaterialsRef.current.push({ object: child, material: originalMaterial });
+          entries.push({ object: child, original: originalMaterial, highlight: cloneMaterial });
           child.material = cloneMaterial;
         }
         highlightOwnLink(child);
@@ -590,17 +678,17 @@ export default function RobotViewport({
     Object.entries(jointValues || {}).forEach(([name, value]) => {
       if (robot.joints[name]) robot.joints[name].setJointValue(value);
     });
+    scheduleRenderRef.current?.();
   }, [jointValues]);
 
   useEffect(() => {
-    const robot = robotRef.current;
-    if (robot) applyRenderMode(robot, renderMode);
     if (previewRef.current) applyRenderMode(previewRef.current, renderMode);
     const grid = sceneRef.current?.getObjectByName('helper-grid');
     const axes = sceneRef.current?.getObjectByName('helper-axes');
     if (grid) grid.visible = showGrid;
     if (axes) axes.visible = false;
     if (gizmoSceneRef.current) gizmoSceneRef.current.visible = showAxes;
+    scheduleRenderRef.current?.();
   }, [renderMode, showGrid, showAxes]);
 
   useEffect(() => {
@@ -608,44 +696,25 @@ export default function RobotViewport({
     const camera = cameraRef.current;
     const orbit = orbitRef.current;
     if (!scene || !camera || !orbit || !previewObject) return undefined;
-    if (robotRef.current) {
-      scene.remove(robotRef.current);
-      disposeObject(robotRef.current);
-      robotRef.current = null;
-    }
     previewObject.updateMatrixWorld(true);
     scene.add(previewObject);
     previewRef.current = previewObject;
     const fit = () => {
       const bounds = new THREE.Box3().setFromObject(previewObject);
       if (bounds.isEmpty()) return;
-      const center = bounds.getCenter(new THREE.Vector3());
-      const size = bounds.getSize(new THREE.Vector3());
-      const sphereRadius = Math.max(size.length() / 2, 0.01);
-      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
-      const aspect = camera.aspect || 1;
-      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect);
-      const distance = sphereRadius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.12;
-      const direction = new THREE.Vector3(0.12, 1, 0.12).normalize();
-      camera.up.set(0, 0, 1);
-      camera.position.copy(center).addScaledVector(direction, distance);
-      camera.near = Math.max(sphereRadius / 1000, 0.0001);
-      camera.far = Math.max(distance + sphereRadius * 10, 100);
-      camera.lookAt(center);
-      camera.updateProjectionMatrix();
-      orbit.target.copy(center);
-      orbit.minDistance = Math.max(sphereRadius / 100, 0.001);
-      orbit.maxDistance = Math.max(distance * 8, 1);
-      orbit.update();
+      frameBounds(bounds, camera, orbit);
+      scheduleRenderRef.current?.();
     };
     previewFitRef.current = fit;
     fit();
-    applyRenderMode(previewObject, renderMode);
+    applyRenderMode(previewObject, renderModeRef.current);
+    scheduleRenderRef.current?.();
     return () => {
       scene.remove(previewObject);
       if (previewRef.current === previewObject) previewRef.current = null;
       previewFitRef.current = null;
       disposeObject(previewObject);
+      scheduleRenderRef.current?.();
     };
   }, [previewObject]);
 
