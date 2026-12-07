@@ -21,6 +21,8 @@ const RPY = [
   ['偏航', 'Yaw'],
 ];
 
+const INERTIA_COMPONENTS = ['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'];
+
 // 两个表单使用原生提交，Enter 与「应用修改」都经过同一入口。
 function EditorActions({ canApply, onCancel }) {
   return (
@@ -79,22 +81,38 @@ function VectorField({ label, unit, components, values, onChange, accessory }) {
   );
 }
 
+// 这些数值直接读取已应用的惯量。草稿质量尚未提交时，仍展示原张量和质心。
+function InertiaReadout({ link }) {
+  if (!link.inertial) return <p className="inspection-editor-help">当前 Link 未配置惯性参数。</p>;
+  return (
+    <section className="inspection-inertia" aria-label="惯量与质心">
+      <div className="inspection-inertia-center"><span>质心 XYZ <small>· m</small></span><code>{link.inertialOrigin.join(' / ')}</code></div>
+      {link.inertia ? <>
+        <h4>惯性张量 <small>· kg·m²</small></h4>
+        <dl className="inspection-inertia-values">
+          {INERTIA_COMPONENTS.map(component => <div key={component}><dt>{component}</dt><dd>{link.inertia[component] ?? '—'}</dd></div>)}
+        </dl>
+      </> : <p className="inspection-editor-help">惯性张量未配置。</p>}
+    </section>
+  );
+}
+
 // 根 Link 没有父关节。其他 Link 的翻转只随提交写入，取消或取消勾选均可撤回暂存。
-export function LinkEditForm({ link, mass, scaleInertia, onMassChange, onScaleChange, canFlip, flipRequested, flipLabel = '绕自身 X 轴翻转 180°', onFlipChange, canApply, onApply, onCancel }) {
+export function LinkEditForm({ link, mass, scaleInertia, onMassChange, onScaleChange, canFlip, flipRequested, flipLabel = '绕自身 X 轴翻转 180°', onFlipChange, canApply, onApply, onCancel, children }) {
   const massChanged = String(mass ?? '') !== String(link.mass ?? '');
 
   return (
-    <form className="inspection-editor" aria-label={`编辑 Link ${link.name}`} onSubmit={event => {
+    <form className="inspection-editor" aria-label={`Link 参数 ${link.name}`} onSubmit={event => {
       event.preventDefault();
       if (canApply) onApply();
     }}>
-      <h3>编辑 Link 参数</h3>
+      <h3>质量与惯量</h3>
       <NumberField label="质量" unit="kg" value={mass} onChange={onMassChange} required={massChanged} />
-      <label className="inspection-editor-check">
+      {link.inertia && link.mass > 0 && <label className="inspection-editor-check">
         <input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} />
         <span>按质量比例缩放已有惯量</span>
-      </label>
-      <p className="inspection-editor-help">质心与惯量坐标系保持原值。</p>
+      </label>}
+      <InertiaReadout link={link} />
       {canFlip && (
         <fieldset className="inspection-editor-fields">
           <legend>姿态</legend>
@@ -105,6 +123,7 @@ export function LinkEditForm({ link, mass, scaleInertia, onMassChange, onScaleCh
           <p className="inspection-editor-help">应用后会改变父关节坐标系，并带动此 Link 及其子级。</p>
         </fieldset>
       )}
+      {children}
       <EditorActions canApply={canApply} onCancel={onCancel} />
     </form>
   );
@@ -131,11 +150,11 @@ export function JointEditForm({ joint, draft, onChange, canApply, onApply, onCan
   );
 
   return (
-    <form className="inspection-editor" aria-label={`编辑关节 ${joint.name}`} onSubmit={event => {
+    <form className="inspection-editor" aria-label={`关节参数 ${joint.name}`} onSubmit={event => {
       event.preventDefault();
       if (canApply) onApply();
     }}>
-      <h3>编辑关节参数</h3>
+      <h3>关节参数</h3>
       <label className="inspection-editor-field">
         <span>关节类型</span>
         <select value={type} onChange={event => onChange({ type: event.target.value })}>

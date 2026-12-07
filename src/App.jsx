@@ -635,7 +635,11 @@ function AiPanel({ report, provider, apiKey, apiModel, apiReasoningEffort, apiBa
       <div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。', report ? reportMarkdown(report) : '', '生成验证报告')} disabled={!report}><Sparkles size={12} />生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report}><Bot size={12} />复核关节类型</button></div>
       {chatImage && <div className="ai-attachment"><img src={chatImage.dataUrl} alt="待发送图片" /><span>{chatImage.name}</span><button type="button" aria-label="移除图片" onClick={() => setChatImage(null)}><X size={12} /></button></div>}
       {imageError && <div className="ai-table-error" role="alert">{imageError}</div>}
-      <div className="chat-input"><button type="button" className="chat-attach" title="添加图片" aria-label="添加图片" disabled={provider !== 'deepseek' || busy} onClick={() => chatImageRef.current?.click()}><ImagePlus size={14} /></button><input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) ask(); }} placeholder={provider === 'deepseek' ? '发文字或图片问问题；批量修改请切到「修改计划」' : '例如：URDF continuous joint 的 limit 怎么写？'} /><button onClick={() => ask()} disabled={busy}><Play size={14} /></button></div>
+      <div className="chat-input">
+        <button type="button" className="chat-attach" title="添加图片" aria-label="添加图片" disabled={provider !== 'deepseek' || busy} onClick={() => chatImageRef.current?.click()}><ImagePlus size={14} /></button>
+        <input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) ask(); }} placeholder={provider === 'deepseek' ? '输入问题，或添加图片…' : '输入 URDF 问题…'} />
+        <button type="button" aria-label="发送消息" onClick={() => ask()} disabled={busy}><Play size={14} /></button>
+      </div>
       <input ref={chatImageRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event => { loadImage(event.target.files?.[0], setChatImage); event.target.value = ''; }} />
       <button className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{provider === 'deepseek' ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button>
     </> : <>
@@ -1309,9 +1313,6 @@ export default function App() {
 
   const [treeCollapsed, setTreeCollapsed] = useState(() => window.matchMedia('(max-width: 1040px)').matches);
   const inspectorHeadingRef = useRef(null);
-  const [propertyEditor, setPropertyEditor] = useState(null);
-  // 编辑状态绑定工作区和对象。导入或切换描述文件后不会沿用上一版的编辑面板。
-  const editor = propertyEditor?.workspaceId === workspace?.id ? propertyEditor : null;
   const selectedRecord = report?.links.find(link => link.name === selectedLink);
   const incomingJoint = selectedRecord && report?.joints.find(joint => joint.child === selectedRecord.name);
   const inspectorView = showDiagnostics ? 'diagnostics' : secondaryPanel === 'ai' ? 'assistant' : sidebarTab === 'raw' ? 'source' : 'properties';
@@ -1319,54 +1320,40 @@ export default function App() {
   const checkState = metrics?.errors ? 'danger' : meshStatus?.pending ? 'idle' : metrics?.warnings ? 'warning' : report ? 'ready' : 'idle';
   const checkLabel = metrics?.errors ? metrics.errors + ' 个错误' : meshStatus?.pending ? '正在加载网格' : metrics?.warnings ? metrics.warnings + ' 个警告' : report ? '检查通过' : '';
 
-  function revealInspector(focusHeading = false) {
+  function revealInspector(focusHeading = false, resetScroll = focusHeading) {
     requestAnimationFrame(() => {
       if (window.matchMedia('(max-width: 735px)').matches) rightPanelRef.current?.scrollIntoView({ block: 'start' });
-      if (focusHeading) {
+      if (resetScroll) {
         const content = rightPanelRef.current?.querySelector('.inspection-inspector-content');
         if (content) content.scrollTop = 0;
-        inspectorHeadingRef.current?.focus({ preventScroll: true });
       }
+      if (focusHeading) inspectorHeadingRef.current?.focus({ preventScroll: true });
     });
   }
 
-  function editProperty(kind, name) {
-    setPropertyEditor({ kind, name, workspaceId: workspace.id });
-    requestAnimationFrame(() => {
-      const pane = rightPanelRef.current?.querySelector('.inspection-inspector-content');
-      if (!pane) return;
-      pane.scrollTop = 0;
-      pane.querySelector('.inspection-editor :is(input, select)')?.focus({ preventScroll: true });
-    });
-  }
-
-  function discardPropertyEditor() {
-    if (!editor) return;
-    if (editor.kind === 'link') discardLinkDraft(selectedRecord);
-    else discardJointDraft(currentJoint);
-    setPropertyEditor(null);
-  }
-
-  // 切换对象或标签时，提示处理本对象草稿，避免把草稿藏在另一页。
-  function leavePropertyEditor() {
-    if (!editor) return true;
-    const draftChanged = editor.kind === 'link' ? hasLinkDraft(selectedRecord) : hasJointDraft(currentJoint);
+  // 表单常驻。只在离开当前属性对象时确认丢弃草稿，预览动作仍可随时使用。
+  function leavePropertyDraft() {
+    if (inspectorView !== 'properties') return true;
+    const link = sidebarTab === 'links' ? selectedRecord : null;
+    const joint = sidebarTab === 'joints' ? currentJoint : null;
+    const draftChanged = link ? hasLinkDraft(link) : hasJointDraft(joint);
     if (draftChanged && !window.confirm('当前参数还未应用。放弃这些修改并继续切换吗？')) return false;
-    discardPropertyEditor();
+    if (link) discardLinkDraft(link);
+    if (joint) discardJointDraft(joint);
     return true;
   }
 
   function setInspectorView(view, reveal = false) {
-    if (view !== 'properties' && !leavePropertyEditor()) return;
+    if (view !== 'properties' && !leavePropertyDraft()) return;
     setShowDiagnostics(view === 'diagnostics');
     setSecondaryPanel(view === 'assistant' ? 'ai' : 'diagnostics');
     if (view === 'source') setSidebarTab('raw');
     if (view === 'properties' && sidebarTab === 'raw') setSidebarTab(expandedLink ? 'links' : 'joints');
-    if (reveal) revealInspector();
+    if (reveal || view !== inspectorView) revealInspector(false, view !== inspectorView);
   }
 
   function selectLink(name, focusHeading = false) {
-    if (editor && (editor.kind !== 'link' || editor.name !== name) && !leavePropertyEditor()) return;
+    if ((sidebarTab !== 'links' || selectedRecord?.name !== name) && !leavePropertyDraft()) return;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('links');
@@ -1376,21 +1363,13 @@ export default function App() {
   }
 
   function selectJoint(name, focusHeading = false) {
-    if (editor && (editor.kind !== 'joint' || editor.name !== name) && !leavePropertyEditor()) return;
+    if ((sidebarTab !== 'joints' || currentJoint?.name !== name) && !leavePropertyDraft()) return;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('joints');
     setSelectedJoint(name);
     setExpandedLink('');
     if (focusHeading) revealInspector(true);
-  }
-
-  // 校验未通过时保留表单及焦点。成功后回到已应用的数据，导出仍由顶部按钮处理。
-  function finishPropertyEdit(applied) {
-    if (applied) {
-      setPropertyEditor(null);
-      revealInspector(true);
-    }
   }
 
   function resolveIssueTarget(issue) {
@@ -1488,7 +1467,8 @@ export default function App() {
             <RobotViewport urdfText={urdfText} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
               jointValues={jointValues} renderMode={renderMode} showGrid={showGrid} showAxes={showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
               onError={handleViewportError} expectedMeshCount={expectedMeshCount} onMeshLoad={handleMeshLoad} onMeshError={handleMeshError} onMeshStatus={handleMeshStatus}
-              showLinkFrames={showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={selectedLink} onSelectLink={selectLink} />
+              showLinkFrames={showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={selectedLink}
+              highlightedJoint={inspectorView === 'properties' && sidebarTab === 'joints' ? currentJoint?.name : ''} onSelectLink={selectLink} />
             {currentName && <div className="inspection-viewport-tools">
               <select aria-label="模型渲染方式" value={renderMode} onChange={event => setRenderMode(event.target.value)}>
                 <option value="solid">实体</option><option value="flat">平面着色</option><option value="wireframe">线框</option><option value="xray">半透明</option>
@@ -1539,13 +1519,13 @@ export default function App() {
               {inspectorView === 'assistant' && <AiPanel key={workspace?.id} report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl}
                 onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} onClose={() => setInspectorView('properties')} />}
               {inspectorView === 'properties' && <div className="inspection-object">
-                {/* 概览读取已提交的 URDF。表单只接触当前对象的草稿。 */}
+                {/* 表单直接显示适用字段。只读数据来自已提交的描述，运动预览只更新当前姿态。 */}
                 {sidebarTab === 'links' && selectedRecord ? <>
                   <div className="inspection-object-heading">
                     <div><span>Link</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{selectedRecord.name}</h2></div>
-                    {!editor && <button type="button" className="inspection-button inspection-edit-action" onClick={() => editProperty('link', selectedRecord.name)}>编辑 Link</button>}
                   </div>
-                  {editor?.kind === 'link' ? <LinkEditForm
+                  {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span className="inspection-related-object"><small>查看父关节</small><span>{incomingJoint.name}</span></span><ChevronRight size={15} /></button>}
+                  <LinkEditForm
                     link={selectedRecord}
                     mass={massDrafts[selectedRecord.name]}
                     scaleInertia={massScaleInertia[selectedRecord.name] !== false}
@@ -1556,43 +1536,33 @@ export default function App() {
                     flipLabel={isLinkFlipped(selectedRecord) ? '恢复翻转前姿态' : undefined}
                     onFlipChange={value => setLinkFlipDraft(selectedRecord.name, value)}
                     canApply={hasLinkDraft(selectedRecord)}
-                    onApply={() => finishPropertyEdit(applyLinkEdits(selectedRecord, incomingJoint, linkFlipDrafts[selectedRecord.name] === true))}
-                    onCancel={() => { discardPropertyEditor(); revealInspector(true); }}
-                  /> : <>
+                    onApply={() => applyLinkEdits(selectedRecord, incomingJoint, linkFlipDrafts[selectedRecord.name] === true)}
+                    onCancel={() => discardLinkDraft(selectedRecord)}
+                  >
                     <dl className="inspection-field-grid">
-                      <div><dt>质量</dt><dd>{selectedRecord.mass == null ? '—' : selectedRecord.mass.toFixed(4) + ' kg'}</dd></div>
-                      <div><dt>惯量</dt><dd>{selectedRecord.inertial ? '已配置' : '缺失'}</dd></div>
                       <div><dt>可视几何</dt><dd>{selectedRecord.visual ? '已配置' : '缺失'}</dd></div>
                       <div><dt>碰撞几何</dt><dd>{selectedRecord.collision ? '已配置' : '缺失'}</dd></div>
-                      {selectedRecord.meshes.length > 0 && <div className="inspection-field-wide"><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
+                      {selectedRecord.meshes.length > 0 && <div><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
                     </dl>
-                    {selectedRecord.inertia && <details className="inspection-disclosure"><summary>惯性张量 <small>kg·m²</small></summary><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => key + ' = ' + (selectedRecord.inertia[key] ?? '—')).join('\n')}</code></details>}
-                    {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span className="inspection-related-object"><small>查看父关节</small><span>{incomingJoint.name}</span></span><ChevronRight size={15} /></button>}
                     <label className="inspection-frame-toggle"><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[selectedRecord.name] !== false} onChange={event => { if (event.target.checked) setShowLinkFrames(true); setLinkFrame(selectedRecord.name, event.target.checked); }} /> 显示此 Link 坐标系</label>
-                  </>}
+                  </LinkEditForm>
                 </> : currentJoint ? <>
                   <div className="inspection-object-heading">
-                    <div><span>关节 · {currentJoint.type}</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div>
-                    {!editor && <button type="button" className="inspection-button inspection-edit-action" onClick={() => editProperty('joint', currentJoint.name)}>编辑关节</button>}
+                    <div><span>关节</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div>
                   </div>
-                  {editor?.kind === 'joint' ? <JointEditForm
+                  <dl className="inspection-field-grid">
+                    <div><dt>父 Link → 子 Link</dt><dd>{currentJoint.parent} → {currentJoint.child}</dd></div>
+                  </dl>
+                  {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span className="inspection-related-object"><small>查看子 Link</small><span>{selectedRecord.name}</span></span><ChevronRight size={15} /></button>}
+                  <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
+                  <JointEditForm
                     joint={currentJoint}
                     draft={jointDrafts[currentJoint.name]}
                     onChange={changes => updateJointDraft(currentJoint.name, changes)}
                     canApply={hasJointDraft(currentJoint)}
-                    onApply={() => finishPropertyEdit(applyJointEdits(currentJoint))}
-                    onCancel={() => { discardPropertyEditor(); revealInspector(true); }}
-                  /> : <>
-                    <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
-                    <dl className="inspection-field-grid">
-                      <div className="inspection-field-wide"><dt>父 Link → 子 Link</dt><dd>{currentJoint.parent} → {currentJoint.child}</dd></div>
-                      <div><dt>轴向 XYZ</dt><dd className="inspection-vector">{currentJoint.axis.map((value, axis) => <span key={axis}>{Number(value).toFixed(2)}</span>)}</dd></div>
-                      <div><dt>位置 XYZ · m</dt><dd className="inspection-vector">{currentJoint.origin.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
-                      <div><dt>姿态 RPY · rad</dt><dd className="inspection-vector">{currentJoint.rpy.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
-                      <div><dt>力 / 速度</dt><dd>{currentJoint.limit ? (currentJoint.limit.effort ?? '—') + (currentJoint.type === 'prismatic' ? ' N' : ' N·m') + ' · ' + (currentJoint.limit.velocity ?? '—') + (currentJoint.type === 'prismatic' ? ' m/s' : ' rad/s') : '—'}</dd></div>
-                    </dl>
-                    {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span className="inspection-related-object"><small>查看子 Link</small><span>{selectedRecord.name}</span></span><ChevronRight size={15} /></button>}
-                  </>}
+                    onApply={() => applyJointEdits(currentJoint)}
+                    onCancel={() => discardJointDraft(currentJoint)}
+                  />
                 </> : <p className="inspection-panel-empty">从结构树选择 Link 或关节，也可以直接点击模型。</p>}
               </div>}
             </div>

@@ -10,6 +10,11 @@ import { resolveAssetPath } from '../lib/urdf';
 
 const UNRESOLVED_MESH = 'urdf-inspector:unresolved:';
 
+// 高亮只用于克隆材质。关节选中沿用蓝色。夜间减少与原材质的混合，让蓝色部件和白色网格区分开。
+const LINK_HIGHLIGHT = { color: '#799b8f', mix: 0.45, emissive: '#445b54', intensity: 0.8 };
+const JOINT_HIGHLIGHT_LIGHT = { color: '#416fb9', mix: 0.76, emissive: '#29436d', intensity: 0.55 };
+const JOINT_HIGHLIGHT_DARK = { color: '#6096f8', mix: 0.97, emissive: '#244c99', intensity: 0.65 };
+
 /**
  * Resolve meshes before urdf-loader strips package names. Repair malformed
  * transforms for rendering only; diagnostics still examine the original XML.
@@ -141,9 +146,12 @@ export default function RobotViewport({
   theme = 'dark',
   upAxis = 'z',
   highlightedLink = '',
+  highlightedJoint = '',
   onSelectLink,
 }) {
   const mountRef = useRef(null);
+  const jointMarkerRef = useRef(null);
+  const highlightedJointRef = useRef(highlightedJoint);
   const sceneRef = useRef(null);
   const robotRef = useRef(null);
   const previewRef = useRef(null);
@@ -171,6 +179,11 @@ export default function RobotViewport({
   useEffect(() => {
     renderModeRef.current = renderMode;
   }, [renderMode]);
+
+  useEffect(() => {
+    highlightedJointRef.current = highlightedJoint;
+    scheduleRenderRef.current?.();
+  }, [highlightedJoint]);
 
   const measureRobotBounds = root => {
     // 只统计可见网格的几何包围盒，避免把坐标轴、辅助线或空对象算进去。
@@ -310,6 +323,29 @@ export default function RobotViewport({
     const canvas = renderer.domElement;
     const logicalSize = new THREE.Vector2();
     const baseQuaternion = new THREE.Quaternion();
+    const jointScreenPosition = new THREE.Vector3();
+
+    function placeJointMarker() {
+      const marker = jointMarkerRef.current;
+      if (!marker) return;
+      const joint = robotRef.current?.joints?.[highlightedJointRef.current];
+      if (!joint?.isURDFJoint) {
+        marker.hidden = true;
+        return;
+      }
+      // 关节中心随模型与相机运动投影到画布。标记用 CSS 像素，缩放时保持清晰。
+      // 它只是视口提示，不进入模型树、拾取或缩放包围盒。
+      joint.getWorldPosition(jointScreenPosition).project(camera);
+      const { x, y, z } = jointScreenPosition;
+      const onScreen = Math.abs(x) <= 1 && Math.abs(y) <= 1 && Math.abs(z) <= 1;
+      marker.hidden = !onScreen;
+      if (onScreen) {
+        const left = (x + 1) * logicalSize.x / 2;
+        const top = (1 - y) * logicalSize.y / 2;
+        marker.style.transform = 'translate3d(' + left + 'px, ' + top + 'px, 0) translate(-50%, -50%)';
+      }
+    }
+
     let frame = null;
     let renderFailed = false;
     const render = () => {
@@ -322,6 +358,7 @@ export default function RobotViewport({
         renderer.setViewport(0, 0, logicalSize.x, logicalSize.y);
         renderer.clear();
         renderer.render(scene, camera);
+        placeJointMarker();
         if (!gizmoScene.visible) return;
         const gizmoSize = Math.min(88, Math.floor(logicalSize.x * 0.26), Math.floor(logicalSize.y * 0.2));
         if (gizmoSize < 20) return;
@@ -647,6 +684,9 @@ export default function RobotViewport({
     scheduleRenderRef.current?.();
     if (!link) return;
 
+    const jointHighlight = theme === 'dark' ? JOINT_HIGHLIGHT_DARK : JOINT_HIGHLIGHT_LIGHT;
+    const highlight = highlightedJoint ? jointHighlight : LINK_HIGHLIGHT;
+    const selectionColor = new THREE.Color(highlight.color);
     const highlightOwnLink = node => {
       node.children.forEach(child => {
         // A link object contains its downstream joints and links. Stop at
@@ -659,9 +699,9 @@ export default function RobotViewport({
             : originalMaterial.clone();
           const materials = Array.isArray(cloneMaterial) ? cloneMaterial : [cloneMaterial];
           materials.forEach(material => {
-            material.color?.lerp(new THREE.Color('#799B8F'), 0.45);
-            material.emissive?.set('#445B54');
-            if ('emissiveIntensity' in material) material.emissiveIntensity = 0.8;
+            material.color?.lerp(selectionColor, highlight.mix);
+            material.emissive?.set(highlight.emissive);
+            if ('emissiveIntensity' in material) material.emissiveIntensity = highlight.intensity;
           });
           entries.push({ object: child, original: originalMaterial, highlight: cloneMaterial });
           child.material = cloneMaterial;
@@ -670,7 +710,7 @@ export default function RobotViewport({
       });
     };
     highlightOwnLink(link);
-  }, [highlightedLink, robotReady, meshRevision, renderMode]);
+  }, [highlightedLink, highlightedJoint, robotReady, meshRevision, renderMode, theme]);
 
   useEffect(() => {
     const robot = robotRef.current;
@@ -727,5 +767,8 @@ export default function RobotViewport({
     robotFitRef.current?.();
   }, [resetSignal]);
 
-  return <div className="viewport-shell" ref={mountRef}>{fatal && <div className="viewport-fatal"><strong>三维视图不可用</strong><span>{fatal}</span></div>}</div>;
+  return <div className="viewport-shell" ref={mountRef}>
+    <span ref={jointMarkerRef} className="viewport-joint-marker" hidden aria-hidden="true" />
+    {fatal && <div className="viewport-fatal"><strong>三维视图不可用</strong><span>{fatal}</span></div>}
+  </div>;
 }
