@@ -148,12 +148,10 @@ try {
   assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
   console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
 
-  // 关节标记只在查看关节时显示。展开后的表单仍以应用为提交边界。
-  await waitFor("!!document.querySelector('.viewport-joint-marker:not([hidden])')");
+  // Link 的展开表单仍以应用为提交边界。返回父关节后，名称和预览应跟随切换。
   await evaluate("document.querySelector('.inspection-segment button:first-child').click()");
   await evaluate(`document.querySelector('.structure-object[title="link_1"]').click()`);
   await waitFor("!!document.querySelector('.inspection-editor fieldset input[type=checkbox]')");
-  await waitFor("document.querySelector('.viewport-joint-marker').hidden");
   assert(!await evaluate("!!document.querySelector('.inspection-editor select')"), 'Link 参数栏混入了关节定义');
   await evaluate("document.querySelector('.inspection-editor fieldset input[type=checkbox]').click()");
   await waitFor("document.querySelector('.inspection-footer')?.innerText.includes('有未应用参数')");
@@ -163,8 +161,8 @@ try {
 
   await evaluate("document.querySelector('.inspection-related').click()");
   await waitFor("!!document.querySelector('.inspection-motion') && !!document.querySelector('.inspection-editor select')");
-  await waitFor("!!document.querySelector('.viewport-joint-marker:not([hidden])')");
-  console.log('PASS 右栏：默认展开、Link 草稿可取消、关节预览和位置标记');
+  await waitFor("document.querySelector('.inspection-object h2')?.innerText === 'joint_1'");
+  console.log('PASS 右栏：默认展开、Link 草稿可取消、父关节切换与预览');
 
   const documentNode = await send('DOM.getDocument', { depth: -1 });
   const inputNode = await send('DOM.querySelector', { nodeId: documentNode.result.root.nodeId, selector: 'input[type=file]' });

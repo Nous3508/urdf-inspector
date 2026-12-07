@@ -1258,38 +1258,3 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .diagnostics-modal-head button { border: 0; background: transparent; color: var(--ui-text-3); padding: 4px; cursor: pointer; }
 .diagnostics-modal .diagnostics-panel { border: 0; border-radius: 0; background: transparent; padding: 14px 18px 18px; }
 .diagnostics-modal .diagnostics-panel > .panel-title-row { display: none; }
-
-
-/* 浅色主题用深蓝描边和浅色外环，兼顾深浅模型表面。 */
-.viewport-joint-marker {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 0;
-  width: 19px;
-  height: 19px;
-  border: 2px solid var(--wb-joint-accent);
-  border-radius: 50%;
-  background: #e6efff;
-  box-shadow: 0 0 0 2px #f5f8ff;
-  pointer-events: none;
-}
-.viewport-joint-marker::after {
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: var(--wb-joint-accent);
-  content: "";
-}
-
-/* 深色主题放大枢轴，深蓝外沿衬托浅蓝中心。 */
-:root[data-theme='dark'] .inspection-shell .viewport-joint-marker {
-  width: 24px;
-  height: 24px;
-  background: #182d4c;
-  box-shadow: 0 0 0 2px #111e35;
-}
-:root[data-theme='dark'] .inspection-shell .viewport-joint-marker::after {
-  inset: 6px;
-  background: #dceaff;
-}

@@ -135,7 +135,7 @@
   border: 0; border-left: 2px solid transparent; border-radius: 0; }
 .inspection-shell .structure-row:hover { background: var(--wb-raised); }
 .inspection-shell .structure-row.is-selected { background: var(--wb-select); border-left-color: var(--wb-accent); }
-/* 关节行和三维枢轴共用蓝色标记；键盘焦点环独立保留。 */
+/* 关节选中行沿用蓝色，键盘焦点环独立保留。 */
 .inspection-shell .structure-row.joint-row.is-selected {
   background: color-mix(in srgb, var(--wb-joint-accent) 23%, var(--wb-panel));
   border-left-color: var(--wb-joint-accent);
