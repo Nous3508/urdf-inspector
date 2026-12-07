@@ -148,6 +148,29 @@ try {
   assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
   console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
 
+  // 概览、关节预览与参数编辑各有入口。暂存的翻转取消后不能污染 URDF。
+  await evaluate("document.querySelector('.inspection-segment button:first-child').click()");
+  await evaluate(`document.querySelector('.structure-object[title="link_1"]').click()`);
+  await waitFor("document.querySelector('.inspection-edit-action')?.innerText === '编辑 Link'");
+  assert(!await evaluate("!!document.querySelector('.inspection-editor')"), 'Link 概览还显示着编辑表单');
+  await evaluate("document.querySelector('.inspection-edit-action').click()");
+  await waitFor("!!document.querySelector('.inspection-editor fieldset input[type=checkbox]')");
+  await evaluate("document.querySelector('.inspection-editor fieldset input[type=checkbox]').click()");
+  await waitFor("document.querySelector('.inspection-footer')?.innerText.includes('有未应用参数')");
+  assert(!await evaluate("!!document.querySelector('.header-export')"), '暂存翻转不应触发导出按钮');
+  await evaluate("document.querySelector('.inspection-editor-actions button[type=button]').click()");
+  await waitFor("!document.querySelector('.inspection-editor')");
+  assert(!await evaluate("document.querySelector('.inspection-footer')?.innerText.includes('有未应用参数')"), '取消后还留有草稿');
+
+  await evaluate("document.querySelector('.inspection-related').click()");
+  await waitFor("!!document.querySelector('.inspection-motion')");
+  await evaluate("document.querySelector('.inspection-edit-action').click()");
+  await waitFor("!!document.querySelector('.inspection-editor select')");
+  assert(!await evaluate("!!document.querySelector('.inspection-motion')"), '编辑关节参数时不应显示关节预览');
+  await evaluate("document.querySelector('.inspection-editor-actions button[type=button]').click()");
+  await waitFor("!!document.querySelector('.inspection-motion')");
+  console.log('PASS 右栏：Link 翻转可暂存和取消，关节预览与编辑分开');
+
   const documentNode = await send('DOM.getDocument', { depth: -1 });
   const inputNode = await send('DOM.querySelector', { nodeId: documentNode.result.root.nodeId, selector: 'input[type=file]' });
   assert(inputNode.result?.nodeId, '找不到导入 input 的 DOM 节点');

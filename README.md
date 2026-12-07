@@ -9,49 +9,60 @@
   <a href="https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml"><img src="https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览工具，主要处理 SolidWorks to URDF 导出的机器人模型包。导出包里常见的问题——网格路径对不上、质量数量级异常、limit 写反、continuous 关节带着上下限——会以错误或警告的形式列出来；同时可以查看 link/joint 结构、质量与惯性、网格引用，修改质量或关节参数后导出完整的压缩包。解析、渲染和检查都在本地完成，不需要上传模型或部署后端，DeepSeek 解释是可选功能。
+URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览工具，主要处理 SolidWorks to URDF 导出的机器人模型包。导出包里常见的问题——网格路径对不上、质量无效、limit 写反、continuous 关节带着上下限——会以错误或警告的形式列出来；同时可以查看 link/joint 结构、质量与惯性、网格引用，修改质量或关节参数后导出完整的压缩包。解析、渲染和检查都在本地完成，不需要上传模型或部署后端，DeepSeek 解释是可选功能。
 
 实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
 
-> **0.3.0-preview.1 预览版**：新增顶部诊断弹窗、AI 聊天/修改计划、Link 卡片编辑、Link 翻转和封闭网格惯量估算。预览版可能存在未覆盖的边界情况，重要模型请保留原包。
+本页说明 **`ui/inspection-workflow` 分支的第二版界面及右栏操作**。应用内的版本号为 `0.3.0-preview.1`。
 
-## 下载
+## 下载与打开
 
-Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-inspector/releases/latest)。解压后双击 `URDF Inspector.exe`。
+| 使用方式 | 入口 |
+| --- | --- |
+| 本机离线网页 | 双击 `dist/URDF_Inspector.html` 或项目根目录的 `start-urdf-inspector.bat` |
+| 本机 Windows 桌面版 | 双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe`。程序读取同目录下的 `dist/index.html` |
 
-当前预览版：[v0.3.0-preview.1](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)（包含诊断弹窗、AI 修改计划、Link 翻转与封闭网格惯量估算）。
+Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。带 `87274c5` 文件名的本机压缩包对应右栏改动前的第二版，GitHub 公开预览包对应原 `v0.3.0-preview.1` 界面。[正式发布](https://github.com/Nous3508/urdf-inspector/releases/latest) · [公开预览包](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)
 
-- x64，Windows 10/11
-- 需要 .NET Framework 4.8 和 WebView2 Runtime（系统一般自带）
-- 未签名，首次运行可能触发 SmartScreen
-- 应用按约 1100 CSS 像素的最小宽度布局；1280×800 屏幕在 200% 缩放下会被裁切
+![第二版工作台，载入 Studio 导出的三轴机械臂](docs/images/v2-workbench.png)
 
-<p align="center">
-  <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
-</p>
+## 工作台操作
 
-<img src="docs/images/cards.png" alt="导入、检查、编辑" width="100%" />
+1. 点击顶栏「打开」选择 ZIP、URDF 或三维模型文件。它旁边的下拉菜单可以打开 URDF 文件夹或加载演示模型。
+2. 在左侧「Link」或「关节」中查找对象，右侧「属性」会跟随选中项。也可以直接点三维模型选中 Link。若包里有多个 URDF，可从视口标题下方切换。
+3. 根据用途操作右侧面板。
+
+   | 目的 | 操作 |
+   | --- | --- |
+   | 查看零件属性 | 选中 Link。概览显示已应用的质量、惯量和几何，展开「惯性张量」可查看各分量 |
+   | 预览关节运动 | 选中关节，或从 Link 概览点「查看父关节」。用滑块或数值输入调整姿态，可点「回零」。关节预览和 Link 坐标系开关只影响显示 |
+   | 修改 Link | 点「编辑 Link」，修改质量或选择绕自身 X 轴翻转，再点「应用修改」 |
+   | 修改关节定义 | 选中关节，点「编辑关节」。填写轴向、位置、限位等字段后点「应用修改」 |
+   | 查看或复制 XML | 切到右侧「源码」 |
+
+4. 「取消」丢弃当前表单的改动。编辑过程中切换对象或标签时，如有草稿，程序会先确认。翻转随当前表单一起应用，之后可以从同一处恢复原姿态。
+5. 「应用修改」写入当前工作区。点顶栏「导出修改」生成 `*-edited.zip`。ZIP 替换当前描述文件并保留包内其他文件，原文件保留在原处。
+
 
 ## 功能
 
 - 导入 `.zip`、`.urdf`、`.xacro`，自动在压缩包里找 URDF 和网格
 - 已解压的 URDF 包可以直接选文件夹导入；单开 URDF 时会提示缺失的网格数量
 - 单文件预览：把 STL / STEP / STP / OBJ / PLY / GLB / GLTF / DAE / 3MF 拖进模型窗口，不需要 URDF 包
-- 支持 STL、DAE、OBJ、GLB、GLTF
 - 关节滑块驱动模型：revolute 显示角度，prismatic 显示位移，fixed 不显示滑块
 - 静态检查结构、关节、质量、惯性、几何和网格引用；网格加载失败也会写回诊断
 - 诊断在右侧检查器中显示，支持按错误、警告筛选，点击可定位的诊断会选中相应 Link 或关节
 - 左侧结构树支持展开、搜索和按 Link / 关节查看，单击模型也可以选中 Link
 - 编辑 link 质量、关节模式、上下限、effort、velocity、origin xyz/rpy、旋转轴
-- Link 可绕自身 X 轴翻 180°：修改父关节坐标系，后续子 link 一起翻；再点一次恢复原姿态
+- 可暂存 Link 绕自身 X 轴的 180° 翻转。点「应用修改」后，父关节坐标系带动该 Link 和子级一起转动。可以在同一编辑器中恢复原姿态
 - 质量变化时可按比例缩放已有惯量分量，保留质心和惯量坐标系
 - 导出修改后的完整 zip，保留原来的 `meshes/`、`launch/`、`package.xml`
 - AI 助手分「聊天 / 修改计划」：聊天可发文字或图片只问答；修改计划支持文字或表格图片，固定 JSON、差异预览、确认后批量写入
-- 可选接入 DeepSeek 官方 API 做解释、检查报告和关节类型复核；默认 `deepseek-flash`（V4.1-Flash-1017），支持图片输入、思考强度与折叠的思考过程
+- 可选接入 DeepSeek 官方 API 做解释、检查报告和关节类型复核；默认模型配置为 `deepseek-flash`，可发送图片并配置思考强度
 - 联网服务默认使用 DuckDuckGo 搜索，免费且无需 Key；可在设置中切换 DeepSeek
 - 设置页集中管理主题、模型显示、联网服务与本机 API Key，可手动检查更新
 - 深色/浅色主题，独立设置页；返回工作台不会丢模型和视角
-- 「关于程序」显示版本、作者、项目和许可证，可手动检查 GitHub Releases 更新
+- 「关于程序」显示版本、作者、项目和许可证，可手动查询 GitHub 上的版本信息
 
 没有现成模型时，可以在空状态里点「加载演示模型」。加载模型后，演示入口在顶栏「打开」右侧的菜单内。替换有未应用参数或未导出修改的工作区前会确认。
 
@@ -59,7 +70,7 @@ Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-i
 
 不需要 URDF：把 `.stl`、`.stp`、`.step`、`.obj`、`.ply`、`.glb`、`.gltf`、`.dae` 或 `.3mf` 直接拖进三维视口，或点顶栏「打开」。模型会按最大尺寸归一化居中，右侧显示网格数、三角形数和原始尺寸；视角、网格、坐标轴和渲染模式仍可用。
 
-STEP/STP 使用 OpenCascade（通过 `occt-import-js` WASM）解析，第一次解析会多等一两秒；其余格式走 Three.js loader。单文件预览不经过 URDF 检查，也不会生成诊断或导出修改包。
+STEP/STP 使用 OpenCascade（通过 `occt-import-js` WASM）解析，第一次解析会多等一两秒；其余格式走 Three.js loader。单文件预览不经过 URDF 检查，也不提供诊断和修改包导出。
 
 ## 诊断
 
@@ -70,9 +81,9 @@ STEP/STP 使用 OpenCascade（通过 `occt-import-js` WASM）解析，第一次�
 AI 助手分两种模式：
 
 - **聊天**：文字或图片问答，不会修改模型；
-- **修改计划**：输入文字要求，或附一张质量/关节表格图片；AI 返回固定 JSON，应用先按当前 URDF 名称匹配、校验单位并显示旧值 → 新值，确认后才写入。
+- **修改计划**：输入文字要求，或附一张质量/关节表格图片；AI 返回固定 JSON，应用会匹配当前 URDF 的名称、检查数值并显示修改前后差异。确认前应核对单位和数值。
 
-图片通过 DeepSeek 官方 `deepseek-flash` 的 Vision 输入发送；需要先在本机设置里填入官方 API Key。修改计划不会执行 AI 返回的任意 XML，只接受 mass、joint type、lower/upper。
+使用 DeepSeek 模式并发送请求时，配置的 API 会收到相关的模型摘要、问题和已添加的图片。需在「设置 → 联网服务」填写 Key。修改计划可写入质量、关节类型和上下限。
 
 ## 质量与惯量
 
@@ -83,44 +94,40 @@ AI 助手分两种模式：
 
 ## 直接打开 URDF / 已解压包
 
-浏览器不会在选中单个 `.urdf` 时把同目录的网格一起交出来。如果 URDF 用 `package://urdf/meshes/...` 引用网格，页面会显示「缺少 N 个网格引用」并给出「选择包根目录」按钮。
+当单独打开 URDF 时，浏览器只会读取该文件。涉及外部网格时，视口上方会提示缺失数量。点提示里的「打开文件夹」，或从顶栏「打开」右侧的菜单选择「打开 URDF 文件夹」。
 
-选择的目录应该是包含 `meshes/` 的那一层，例如：
+选择包含 `package.xml`、`meshes/` 和 URDF 的包根目录。
 
 ```text
-F:\资料\茶叶整车\urdf\        ← 选这一层
-├── meshes\
-├── urdf\urdf.urdf
-└── package.xml
+robot_description/
+├── package.xml
+├── meshes/
+└── urdf/
+    └── robot.urdf
 ```
-
-不要只选 `F:\资料\茶叶整车\urdf\urdf`，那一层只有 URDF 文件。也可以直接点顶栏「导入文件夹」。
 
 ## 截图
 
-拖动关节滑块：
-
-![拖动滑块驱动关节](docs/images/joint-slider.gif)
-
-Link 参数和白天主题：
-
-| Link 结构 | 白天主题 |
+| 关节预览 | Link 编辑 |
 | --- | --- |
-| <img src="docs/images/link-structure.png" alt="Link 结构" width="100%" /> | <img src="docs/images/light-theme.png" alt="白天主题" width="100%" /> |
+| ![关节概览与运动预览](docs/images/v2-joint-preview.png) | ![Link 的质量与姿态草稿表单](docs/images/v2-link-editor.png) |
 
-诊断结果（这个模型有两条警告）：
+<details>
+<summary>原 0.3.0-preview.1 发布版截图</summary>
 
-<img src="docs/images/validation.png" alt="诊断结果" width="100%" />
+![旧版的关节滑块](docs/images/joint-slider.gif)
+
+![旧版诊断弹窗](docs/images/validation.png)
+
+</details>
 
 ## 关节类型复核
 
 `fixed` 关节如果残留 `axis` / `limit` / `dynamics`，诊断里会直接标出来；如果什么都没有，工具不会硬猜，而是把每个 `fixed` 关节的子 link 几何、轴和运动链信息列出来。填入 DeepSeek Key 后，「复核关节类型」会让模型按高/中/低置信度给出建议；没有 Key 时就是这份本地证据清单。
 
-<img src="docs/images/ai-review.png" alt="关节类型复核" width="100%" />
-
 ## 运行
 
-仓库里已经带了构建好的 `dist/URDF_Inspector.html`，双击就能用，不需要 Node 或本地服务器。也可以双击 `start-urdf-inspector.bat`。
+双击构建好的 `dist/URDF_Inspector.html` 即可离线使用。
 
 从源码跑：
 
@@ -139,13 +146,13 @@ Node.js 需要 `^20.19.0` 或 `>=22.12.0`（Vite 8 的要求）。
 npm run build
 ```
 
-构建完成后 `scripts/inline-build.mjs` 会把 JS/CSS 内联进 HTML，生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
+构建以当前检出的源码为准。要重建第二版，请在 `ui/inspection-workflow` 的工作树执行命令。从原 `main` 源码构建会生成旧版。脚本 `scripts/inline-build.mjs` 会生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
 
 ### 桌面版（WebView2）
 
 Windows 10/11 自带 .NET Framework 4.8 和 WebView2 Runtime，直接双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe` 即可。窗口使用系统 WebView2，不需要 Node、Electron 或本地服务器。
 
-也可以从 [Releases](https://github.com/Nous3508/urdf-inspector/releases/latest) 下载打包好的 zip，不必自己构建。
+项目根目录的 `dist` 供网页入口使用。桌面程序使用 exe 同目录的 `dist`，检查启动版本时需要看该份页面。
 
 从源码重新构建桌面版：
 
@@ -153,7 +160,7 @@ Windows 10/11 自带 .NET Framework 4.8 和 WebView2 Runtime，直接双击 `rel
 powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 ```
 
-脚本会构建 `dist`、编译 `desktop/Program.cs`，把 exe、WebView2 DLL 和 `dist` 一起放进 `release/URDF-Inspector-WebView2/`，并生成对应的 zip。
+脚本会构建 `dist`、编译 `desktop/Program.cs`，把 exe、WebView2 DLL 和 `dist` 一起放进 `release/URDF-Inspector-WebView2/`，并生成对应的 ZIP。应用会在 WebView2 中启动 Windows 的保存对话框。
 
 如果系统缺少 WebView2 Runtime，安装 Microsoft Edge WebView2 Runtime 即可；Windows 11 默认已包含。
 
@@ -162,10 +169,11 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 ## 测试
 
 ```bash
-npm run test:smoke
+npm run build
+npm test
 ```
 
-用本机 Edge 的无头模式加载构建后的 `dist`：验证页面、演示模型、关节数量，以及一个故意写坏的 URDF（运动树成环 + 惯性矩阵非正定）能否报出对应诊断。CI 会在 Windows 上跑同一套并产出桌面 zip。
+`npm test` 运行网格路径测试和无头 Edge 冒烟测试。冒烟覆盖页面加载、演示模型、坏 URDF 诊断和定位、关于页、联网服务设置，以及 STL 和文件夹导入。第二版分支的 CI 会在 Windows 上运行测试并打包桌面产物。
 
 ## 检查项
 
@@ -181,11 +189,11 @@ npm run test:smoke
 
 ## 一些实现说明
 
-- 视口直接用 URDF 坐标：XY 水平、Z 向上，没有整体 -90° 旋转；左下角方向标跟随 `base_link`。
+- 视口直接用 URDF 坐标：XY 水平、Z 向上，没有整体 -90° 旋转；只有一个根 Link 时，左下角方向标跟随该根 Link。
 - `file://` 下浏览器会拦截 `<script type="module">`，所以构建产物会转成普通脚本，并放在 `</body>` 前，双击才能正常打开。
-- 网格路径支持 `package://`、相对路径和绝对路径；绝对路径对不上时，会按文件名做唯一匹配。
+- 网格路径支持 `package://`、相对路径和绝对路径。包路径优先按 `package.xml` 的包名匹配。绝对路径的文件名回退要求唯一匹配。
 - 读文件时会看 XML 声明里的编码，GBK 也能读。
-- origin 或 axis 写坏时，视口会先按零向量处理，保证模型能显示；问题本身仍然会报出来。
+- 视口为非法的 origin 使用零向量，为非法的 axis 使用 `1 0 0`。诊断仍会列出原问题。
 
 ## 限制
 
@@ -196,7 +204,7 @@ npm run test:smoke
 - AI 回复的 Markdown 只支持常用语法，表格会按普通文本显示。
 - 如果 fixed 关节既没有 axis，也没有 limit/dynamics，它在 URDF 里和正常 fixed 完全一致，工具无法仅凭文件判断“本来该不该动”。可以用 AI 面板的「复核关节类型」结合命名、几何和运动链给出置信度建议，但仍需在 CAD 里确认。
 - AI 复核是概率性建议，不是结论；它会明确区分高/中/低置信度和无法判断的情况。
-- 没有后端，DeepSeek Key 只存在当前页面内存里，刷新即失效。
+- DeepSeek Key 默认存于当前页面内存。启用「在本机记住 Key」后，会明文写入该浏览器或 WebView2 的本地存储。
 
 ## 目录
 
@@ -204,10 +212,14 @@ npm run test:smoke
 src/
 ├── App.jsx                     工作台、面板和设置页
 ├── components/RobotViewport.jsx
+├── components/InspectionPanels.jsx
+├── components/PropertyEditors.jsx
 ├── lib/urdf.js                 URDF 解析、检查、参数编辑
 ├── lib/archive.js
+├── lib/asset-paths.js          包和网格路径索引
 ├── lib/markdown.jsx
 ├── styles.css
+├── inspection-workbench.css    第二版工作台样式
 └── main.jsx
 scripts/inline-build.mjs        构建后内联成单文件
 scripts/build-desktop.ps1       构建 WebView2 桌面版

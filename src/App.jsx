@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FileCode2, FolderOpen, Gauge, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, Play, RefreshCw, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, Wifi, WifiOff, X } from 'lucide-react';
 import { DiagnosticPanel, JointMotion, SceneTree } from './components/InspectionPanels';
+import { LinkEditForm, JointEditForm } from './components/PropertyEditors';
 import RobotViewport from './components/RobotViewport';
 import AiPlanModal from './components/AiPlanModal';
 import Markdown from './lib/markdown';
@@ -329,61 +330,6 @@ function SettingsPage({
       </div></main>
     </div>
   </div>;
-}
-
-function LinkEditor({ link, incoming, mass, scaleInertia, jointDraft, onMassChange, onScaleChange, onApplyAll, onJointChange, onFlipLink }) {
-  const axisValue = index => (jointDraft?.axis || incoming.axis)[index];
-  const originValue = index => (jointDraft?.origin || incoming.origin)[index];
-  const rpyValue = index => (jointDraft?.rpy || incoming.rpy)[index];
-  const updateAxis = (index, value) => {
-    const axis = [...(jointDraft?.axis || incoming.axis)];
-    axis[index] = value;
-    onJointChange({ axis });
-  };
-  const updateOrigin = (index, value) => {
-    const origin = [...(jointDraft?.origin || incoming.origin)];
-    origin[index] = value;
-    onJointChange({ origin });
-  };
-  const updateRpy = (index, value) => {
-    const rpy = [...(jointDraft?.rpy || incoming.rpy)];
-    rpy[index] = value;
-    onJointChange({ rpy });
-  };
-  const vectorInputs = (labels, getter, setter) => <div className="editor-axis-inputs">{labels.map((label, index) => <label key={label}><em>{label}</em><input type="number" step="0.001" value={getter(index)} onChange={event => setter(index, event.target.value)} /></label>)}</div>;
-
-  return <>
-    <div className="link-editor">
-      <div className="editor-title">质量 / 惯量</div>
-      <label><span>质量 <em>kg</em></span><input type="number" min="0.000001" step="0.0001" value={mass ?? ''} onChange={event => onMassChange(event.target.value)} /></label>
-      <label className="editor-check"><input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} /><span>按质量比例自动缩放惯量</span></label>
-      <small>按比例调整已有惯量分量，质心和惯量坐标系保持原值。</small>
-    </div>
-    {incoming && <details className="inspection-disclosure inspection-advanced">
-      <summary>Link 姿态</summary>
-      <div className="link-pose-tools">
-        <p>父关节坐标系、此 Link 与子级一起翻转。再次点击可恢复。</p>
-        <button type="button" className="inspection-button link-flip-button" onClick={onFlipLink}>绕自身 X 轴翻转 180°</button>
-      </div>
-    </details>}
-    {incoming && <details className="inspection-disclosure inspection-advanced">
-      <summary>编辑关节参数</summary>
-      <div className="joint-editor">
-      <div className="editor-axis-row">
-        <div className="editor-axis-head"><span>旋转轴 XYZ</span><button type="button" className="axis-flip" onClick={() => onJointChange({ axis: (jointDraft?.axis || incoming.axis).map(value => -Number(value)) })}>反向</button></div>
-        {vectorInputs(['X', 'Y', 'Z'], axisValue, updateAxis)}
-      </div>
-      <small className="axis-hint">轴向只决定关节正转方向，不改变零位姿态。</small>
-      <div className="editor-vector-row"><span>关节位置 XYZ</span>{vectorInputs(['X', 'Y', 'Z'], originValue, updateOrigin)}</div>
-      <div className="editor-vector-row"><span>关节 RPY</span>{vectorInputs(['R', 'P', 'Y'], rpyValue, updateRpy)}</div>
-      <label><span>运动模式</span><select value={jointDraft?.type || incoming.type} onChange={event => onJointChange({ type: event.target.value })}><option value="continuous">continuous · 连续</option><option value="revolute">revolute · 限位旋转</option><option value="prismatic">prismatic · 移动</option><option value="fixed">fixed · 固定</option></select></label>
-      <div className="editor-two-col"><label><span>下限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.lower ?? ''} onChange={event => onJointChange({ lower: event.target.value })} /></label><label><span>上限</span><input type="number" step="0.001" disabled={(jointDraft?.type || incoming.type) === 'continuous'} value={jointDraft?.upper ?? ''} onChange={event => onJointChange({ upper: event.target.value })} /></label></div>
-      <div className="editor-two-col"><label><span>最大力/推力</span><input type="number" step="0.01" value={jointDraft?.effort ?? ''} onChange={event => onJointChange({ effort: event.target.value })} /></label><label><span>最大速度</span><input type="number" step="0.01" value={jointDraft?.velocity ?? ''} onChange={event => onJointChange({ velocity: event.target.value })} /></label></div>
-        <small>旋转关节 rad；移动关节 m。</small>
-      </div>
-    </details>}
-    <button type="button" className="inspection-button inspection-apply" onClick={onApplyAll}>应用修改</button>
-  </>;
 }
 
 function jointEvidence(report) {
@@ -740,9 +686,65 @@ function jointDraftFrom(joint) {
   };
 }
 
+function draftNumber(value) {
+  return value == null || String(value).trim() === '' ? NaN : Number(value);
+}
+
+function sameDraftNumber(value, baseline) {
+  if (String(value ?? '') === String(baseline ?? '')) return true;
+  const number = draftNumber(value);
+  return Number.isFinite(number) && number === draftNumber(baseline);
+}
+
 function jointDraftChanges(joint, draft) {
+  // 输入控件返回字符串。比较数值，避免仅改小数位数时重写 XML。
   const baseline = jointDraftFrom(joint);
-  return Object.fromEntries(Object.entries(draft || {}).filter(([key, value]) => String(value) !== String(baseline[key])));
+  return Object.fromEntries(Object.entries(draft || {}).filter(([key, value]) => {
+    const previous = baseline[key];
+    if (key === 'type') return value !== previous;
+    if (Array.isArray(value)) return value.length !== previous?.length || value.some((part, index) => !sameDraftNumber(part, previous[index]));
+    return !sameDraftNumber(value, previous);
+  }));
+}
+
+function editableJointDraftChanges(joint, draft) {
+  const changes = jointDraftChanges(joint, draft);
+  const type = draft?.type ?? joint.type;
+  const usesLimits = ['revolute', 'continuous', 'prismatic'].includes(type);
+  // 运动类型决定本次提交的字段。切换类型前填的隐藏数值不应写回 XML。
+  if (!usesLimits && type !== 'planar') delete changes.axis;
+  if (!usesLimits || type === 'continuous') {
+    delete changes.lower;
+    delete changes.upper;
+  }
+  if (!usesLimits) {
+    delete changes.effort;
+    delete changes.velocity;
+  }
+  return changes;
+}
+
+function validateJointDraft(joint, changes) {
+  const vectors = { axis: '轴向', origin: '位置', rpy: '姿态 RPY' };
+  for (const [key, label] of Object.entries(vectors)) {
+    if (!Object.hasOwn(changes, key)) continue;
+    const values = Array.isArray(changes[key]) ? changes[key].map(draftNumber) : [];
+    if (values.length !== 3 || values.some(value => !Number.isFinite(value))) throw new Error(`${label}需要填写 3 个有效数值。`);
+    if (key === 'axis' && values.every(value => value === 0)) throw new Error('轴向不能是零向量。');
+  }
+  const limits = { lower: '下限', upper: '上限', effort: '最大力／力矩', velocity: '最大速度' };
+  for (const [key, label] of Object.entries(limits)) {
+    if (!Object.hasOwn(changes, key)) continue;
+    const value = draftNumber(changes[key]);
+    if (!Number.isFinite(value)) throw new Error(`${label}需要填写有效数值。`);
+    if ((key === 'effort' || key === 'velocity') && value <= 0) throw new Error(`${label}必须大于 0。`);
+  }
+  const type = changes.type ?? joint.type;
+  if (['revolute', 'prismatic'].includes(type) && ['type', 'lower', 'upper'].some(key => Object.hasOwn(changes, key))) {
+    const lower = draftNumber(changes.lower ?? joint.limit?.lower);
+    const upper = draftNumber(changes.upper ?? joint.limit?.upper);
+    if (Number.isFinite(lower) && Number.isFinite(upper) && lower > upper) throw new Error('运动下限不能大于上限。');
+  }
 }
 
 export default function App() {
@@ -793,6 +795,7 @@ export default function App() {
   const [rememberApiKey, setRememberApiKey] = useState(() => Boolean(readStored('urdf-inspector-deepseek-key', '')));
   const [massDrafts, setMassDrafts] = useState({});
   const [massScaleInertia, setMassScaleInertia] = useState({});
+  const [linkFlipDrafts, setLinkFlipDrafts] = useState({});
   const [jointDrafts, setJointDrafts] = useState({});
   const [dirty, setDirty] = useState(false);
   const importRequestRef = useRef(0);
@@ -805,10 +808,14 @@ export default function App() {
 
   useEffect(() => () => revokeAssetUrls(assetUrls), [assetUrls]);
 
-  const pendingDrafts = useMemo(() => Boolean(staticReport && (
-    staticReport.links.some(link => String(massDrafts[link.name] ?? '') !== String(link.mass ?? ''))
-    || staticReport.joints.some(joint => Object.keys(jointDraftChanges(joint, jointDrafts[joint.name])).length)
-  )), [staticReport, massDrafts, jointDrafts]);
+  const hasMassDraft = useCallback(link => !sameDraftNumber(massDrafts[link.name], link.mass), [massDrafts]);
+  const hasLinkDraft = useCallback(link => Boolean(link && (hasMassDraft(link) || linkFlipDrafts[link.name] === true)), [hasMassDraft, linkFlipDrafts]);
+  const hasJointDraft = useCallback(joint => Boolean(joint && Object.keys(editableJointDraftChanges(joint, jointDrafts[joint.name])).length), [jointDrafts]);
+  // 两个属性面板的草稿都留在工作区内，由同一套导入、导出和关闭保护检查。
+  const pendingDrafts = useMemo(
+    () => Boolean(staticReport && (staticReport.links.some(hasLinkDraft) || staticReport.joints.some(hasJointDraft))),
+    [staticReport, hasLinkDraft, hasJointDraft],
+  );
 
   useEffect(() => {
     unsavedRef.current = dirty || pendingDrafts;
@@ -974,6 +981,7 @@ export default function App() {
     setDirty(false);
     setMassDrafts(Object.fromEntries(parsed.links.map(link => [link.name, link.mass ?? ''])));
     setMassScaleInertia(Object.fromEntries(parsed.links.map(link => [link.name, true])));
+    setLinkFlipDrafts({});
     setJointDrafts(Object.fromEntries(parsed.joints.map(joint => [joint.name, jointDraftFrom(joint)])));
     const values = {};
     parsed.joints.forEach(joint => {
@@ -1136,8 +1144,31 @@ export default function App() {
   const setLinkFrame = useCallback((name, visible) => setLinkFrameVisibility(current => ({ ...current, [name]: visible })), []);
   const setMassDraft = useCallback((name, value) => setMassDrafts(current => ({ ...current, [name]: value })), []);
   const setMassScale = useCallback((name, value) => setMassScaleInertia(current => ({ ...current, [name]: value })), []);
+  const setLinkFlipDraft = useCallback((name, enabled) => {
+    setLinkFlipDrafts(current => {
+      if ((current[name] === true) === enabled) return current;
+      if (enabled) return { ...current, [name]: true };
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  }, []);
   const updateJointDraft = useCallback((name, changes) => setJointDrafts(current => ({ ...current, [name]: { ...(current[name] || {}), ...changes } })), []);
+  const isLinkFlipped = useCallback(link => Boolean(link && flipRestoreRef.current.has(link.name)), []);
+
+  // 取消只恢复当前对象的草稿，已经应用到 XML 的修改和其他对象的草稿均保留。
+  const discardLinkDraft = useCallback(link => {
+    setMassDraft(link.name, link.mass ?? '');
+    setMassScale(link.name, true);
+    setLinkFlipDraft(link.name, false);
+  }, [setLinkFlipDraft, setMassDraft, setMassScale]);
+  const discardJointDraft = useCallback(joint => {
+    setJointDrafts(current => ({ ...current, [joint.name]: jointDraftFrom(joint) }));
+  }, []);
+
+  // 调用方先在局部构造完整 XML，只有所有写入成功后才更新工作区、诊断和导出状态。
   const applyEditedXml = useCallback((nextXml, message) => {
+    if (nextXml === urdfText) return null;
     const nextReport = parseUrdf(nextXml, assetIndex, urdfPath);
     editRevisionRef.current += 1;
     setUrdfText(nextXml);
@@ -1145,13 +1176,19 @@ export default function App() {
     setDirty(true);
     setNotice(message);
     return nextReport;
-  }, [assetIndex, urdfPath]);
-  const syncCommittedJoint = useCallback((previousJoint, nextJoint, fields) => {
+  }, [assetIndex, urdfPath, urdfText]);
+  const syncCommittedJoint = useCallback((previousJoint, nextJoint, fields, { preservePending = false, replaceDraft = false } = {}) => {
     if (!previousJoint || !nextJoint) return;
     const nextDraft = jointDraftFrom(nextJoint);
     const committed = new Set([...fields, ...Object.keys(jointDraftChanges(previousJoint, nextDraft))]);
-    const values = Object.fromEntries([...committed].map(key => [key, nextDraft[key]]));
-    updateJointDraft(nextJoint.name, values);
+    // 类型切换可能同时改写限位。翻转来自 Link 面板，应保留关节面板里单独输入的草稿。
+    setJointDrafts(current => {
+      if (replaceDraft) return { ...current, [nextJoint.name]: nextDraft };
+      const draft = current[nextJoint.name];
+      const pending = preservePending ? jointDraftChanges(previousJoint, draft) : {};
+      const values = Object.fromEntries([...committed].filter(key => !Object.hasOwn(pending, key)).map(key => [key, nextDraft[key]]));
+      return { ...current, [nextJoint.name]: { ...draft, ...values } };
+    });
     if (committed.has('type') || committed.has('lower') || committed.has('upper')) {
       const [lower, upper] = defaultJointRange(nextJoint);
       setJointValues(current => ({
@@ -1159,39 +1196,59 @@ export default function App() {
         [nextJoint.name]: nextJoint.type === 'fixed' ? 0 : Math.min(Math.max(current[nextJoint.name] ?? 0, lower), upper),
       }));
     }
-  }, [updateJointDraft]);
-  const applyLinkEdits = useCallback((link, incoming) => {
+  }, []);
+  const applyLinkEdits = useCallback((link, incoming, flip = false) => {
     try {
-      const nextMass = massDrafts[link.name] ?? '';
-      const massChanged = String(nextMass) !== String(link.mass ?? '');
-      const jointChanges = incoming ? jointDraftChanges(incoming, jointDrafts[incoming.name]) : {};
-      const jointFields = Object.keys(jointChanges);
-      if (!massChanged && jointFields.length === 0) {
-        setNotice('当前参数没有修改');
-        return;
-      }
+      const massChanged = hasMassDraft(link);
+      if (!massChanged && !flip) return false;
+      if (flip && !incoming) throw new Error('根 Link 没有父关节，无法翻转其姿态。');
+
       let nextXml = urdfText;
-      if (massChanged) nextXml = updateUrdfLinkMass(nextXml, link.name, nextMass, massScaleInertia[link.name] !== false);
-      if (jointFields.length) nextXml = updateUrdfJoint(nextXml, incoming.name, jointChanges);
-      const nextReport = applyEditedXml(nextXml, `已应用 ${link.name} 的参数修改`);
-      if (massChanged) setMassDraft(link.name, nextReport.links.find(item => item.name === link.name)?.mass ?? '');
-      if (jointFields.length) {
-        syncCommittedJoint(incoming, nextReport.joints.find(item => item.name === incoming.name), jointFields);
-        if (jointFields.includes('rpy')) flipRestoreRef.current.delete(link.name);
+      if (massChanged) nextXml = updateUrdfLinkMass(nextXml, link.name, massDrafts[link.name], massScaleInertia[link.name] !== false);
+      const originalPose = flip ? flipRestoreRef.current.get(link.name) : undefined;
+      if (flip) {
+        nextXml = originalPose
+          ? updateUrdfJoint(nextXml, incoming.name, { rpy: originalPose })
+          : rotateJointLocalX(nextXml, incoming.name, Math.PI);
       }
-    } catch (error) { setNotice(error.message); }
-  }, [applyEditedXml, jointDrafts, massDrafts, massScaleInertia, setMassDraft, syncCommittedJoint, urdfText]);
-  const flipLinkFrame = useCallback(link => {
-    const incoming = report?.joints.find(joint => joint.child === link.name);
-    if (!incoming) { setNotice('根 link 没有父关节，不能绕自身原点翻转。'); return; }
+      const message = flip
+        ? `${link.name} ${originalPose ? '已恢复原姿态' : '已绕自身 X 轴翻转 180°'}${massChanged ? '，质量修改已应用' : ''}`
+        : `已应用 ${link.name} 的质量修改`;
+      const nextReport = applyEditedXml(nextXml, message);
+      if (!nextReport) return false;
+      if (massChanged) setMassDraft(link.name, nextReport.links.find(item => item.name === link.name)?.mass ?? '');
+      if (flip) {
+        // 只记已提交的姿态，恢复时使用翻转前的读数，避免累计旋转与舍入误差。
+        if (originalPose) flipRestoreRef.current.delete(link.name);
+        else flipRestoreRef.current.set(link.name, [...incoming.rpy]);
+        syncCommittedJoint(incoming, nextReport.joints.find(item => item.name === incoming.name), ['rpy'], { preservePending: true });
+        setLinkFlipDraft(link.name, false);
+      }
+      return true;
+    } catch (error) {
+      setNotice(error.message);
+      return false;
+    }
+  }, [applyEditedXml, hasMassDraft, massDrafts, massScaleInertia, setLinkFlipDraft, setMassDraft, syncCommittedJoint, urdfText]);
+
+  const applyJointEdits = useCallback(joint => {
     try {
-      const original = flipRestoreRef.current.get(link.name);
-      const nextXml = original ? updateUrdfJoint(urdfText, incoming.name, { rpy: original }) : rotateJointLocalX(urdfText, incoming.name, Math.PI);
-      const nextReport = applyEditedXml(nextXml, original ? `${link.name} 已回到原姿态` : `${link.name} 已翻 180°；再点一次回到原姿态`);
-      if (original) flipRestoreRef.current.delete(link.name); else flipRestoreRef.current.set(link.name, [...incoming.rpy]);
-      syncCommittedJoint(incoming, nextReport.joints.find(joint => joint.name === incoming.name), ['rpy']);
-    } catch (error) { setNotice(error.message); }
-  }, [applyEditedXml, report, syncCommittedJoint, urdfText]);
+      const changes = editableJointDraftChanges(joint, jointDrafts[joint.name]);
+      const fields = Object.keys(changes);
+      if (!fields.length) return false;
+      validateJointDraft(joint, changes);
+      const nextXml = updateUrdfJoint(urdfText, joint.name, changes);
+      const nextReport = applyEditedXml(nextXml, `已应用关节 ${joint.name} 的参数修改`);
+      if (!nextReport) return false;
+      syncCommittedJoint(joint, nextReport.joints.find(item => item.name === joint.name), fields, { replaceDraft: true });
+      // 手工改写姿态后，之前翻转时记录的恢复点已失效。
+      if (fields.includes('rpy')) flipRestoreRef.current.delete(joint.child);
+      return true;
+    } catch (error) {
+      setNotice(error.message);
+      return false;
+    }
+  }, [applyEditedXml, jointDrafts, syncCommittedJoint, urdfText]);
   const applyTablePlan = useCallback(plan => {
     let nextXml = urdfText;
     plan.links.forEach(row => {
@@ -1207,6 +1264,7 @@ export default function App() {
       nextXml = updateUrdfJoint(nextXml, row.name, changes);
     });
     const nextReport = applyEditedXml(nextXml, `已应用修改计划 · ${plan.links.length} 个 Link / ${plan.joints.length} 个关节`);
+    if (!nextReport) return;
     if (plan.links.length) {
       const editedNames = new Set(plan.links.map(row => row.name));
       setMassDrafts(current => ({
@@ -1251,6 +1309,9 @@ export default function App() {
 
   const [treeCollapsed, setTreeCollapsed] = useState(() => window.matchMedia('(max-width: 1040px)').matches);
   const inspectorHeadingRef = useRef(null);
+  const [propertyEditor, setPropertyEditor] = useState(null);
+  // 编辑状态绑定工作区和对象。导入或切换描述文件后不会沿用上一版的编辑面板。
+  const editor = propertyEditor?.workspaceId === workspace?.id ? propertyEditor : null;
   const selectedRecord = report?.links.find(link => link.name === selectedLink);
   const incomingJoint = selectedRecord && report?.joints.find(joint => joint.child === selectedRecord.name);
   const inspectorView = showDiagnostics ? 'diagnostics' : secondaryPanel === 'ai' ? 'assistant' : sidebarTab === 'raw' ? 'source' : 'properties';
@@ -1269,7 +1330,34 @@ export default function App() {
     });
   }
 
+  function editProperty(kind, name) {
+    setPropertyEditor({ kind, name, workspaceId: workspace.id });
+    requestAnimationFrame(() => {
+      const pane = rightPanelRef.current?.querySelector('.inspection-inspector-content');
+      if (!pane) return;
+      pane.scrollTop = 0;
+      pane.querySelector('.inspection-editor :is(input, select)')?.focus({ preventScroll: true });
+    });
+  }
+
+  function discardPropertyEditor() {
+    if (!editor) return;
+    if (editor.kind === 'link') discardLinkDraft(selectedRecord);
+    else discardJointDraft(currentJoint);
+    setPropertyEditor(null);
+  }
+
+  // 切换对象或标签时，提示处理本对象草稿，避免把草稿藏在另一页。
+  function leavePropertyEditor() {
+    if (!editor) return true;
+    const draftChanged = editor.kind === 'link' ? hasLinkDraft(selectedRecord) : hasJointDraft(currentJoint);
+    if (draftChanged && !window.confirm('当前参数还未应用。放弃这些修改并继续切换吗？')) return false;
+    discardPropertyEditor();
+    return true;
+  }
+
   function setInspectorView(view, reveal = false) {
+    if (view !== 'properties' && !leavePropertyEditor()) return;
     setShowDiagnostics(view === 'diagnostics');
     setSecondaryPanel(view === 'assistant' ? 'ai' : 'diagnostics');
     if (view === 'source') setSidebarTab('raw');
@@ -1278,6 +1366,7 @@ export default function App() {
   }
 
   function selectLink(name, focusHeading = false) {
+    if (editor && (editor.kind !== 'link' || editor.name !== name) && !leavePropertyEditor()) return;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('links');
@@ -1287,12 +1376,21 @@ export default function App() {
   }
 
   function selectJoint(name, focusHeading = false) {
+    if (editor && (editor.kind !== 'joint' || editor.name !== name) && !leavePropertyEditor()) return;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('joints');
     setSelectedJoint(name);
     setExpandedLink('');
     if (focusHeading) revealInspector(true);
+  }
+
+  // 校验未通过时保留表单及焦点。成功后回到已应用的数据，导出仍由顶部按钮处理。
+  function finishPropertyEdit(applied) {
+    if (applied) {
+      setPropertyEditor(null);
+      revealInspector(true);
+    }
   }
 
   function resolveIssueTarget(issue) {
@@ -1441,37 +1539,60 @@ export default function App() {
               {inspectorView === 'assistant' && <AiPanel key={workspace?.id} report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl}
                 onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} onClose={() => setInspectorView('properties')} />}
               {inspectorView === 'properties' && <div className="inspection-object">
+                {/* 概览读取已提交的 URDF。表单只接触当前对象的草稿。 */}
                 {sidebarTab === 'links' && selectedRecord ? <>
                   <div className="inspection-object-heading">
                     <div><span>Link</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{selectedRecord.name}</h2></div>
+                    {!editor && <button type="button" className="inspection-button inspection-edit-action" onClick={() => editProperty('link', selectedRecord.name)}>编辑 Link</button>}
                   </div>
-                  <dl className="inspection-field-grid">
-                    <div><dt>质量</dt><dd>{selectedRecord.mass == null ? '—' : selectedRecord.mass.toFixed(4) + ' kg'}</dd></div>
-                    <div><dt>惯量</dt><dd>{selectedRecord.inertial ? '已配置' : '缺失'}</dd></div>
-                    <div><dt>可视几何</dt><dd>{selectedRecord.visual ? '已配置' : '缺失'}</dd></div>
-                    <div><dt>碰撞几何</dt><dd>{selectedRecord.collision ? '已配置' : '缺失'}</dd></div>
-                    {selectedRecord.meshes.length > 0 && <div className="inspection-field-wide"><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
-                  </dl>
-                  {selectedRecord.inertia && <details className="inspection-disclosure"><summary>惯性张量 <small>kg·m²</small></summary><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => key + ' = ' + (selectedRecord.inertia[key] ?? '—')).join('\n')}</code></details>}
-                  {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span>{incomingJoint.name}</span><ChevronRight size={15} /></button>}
-                  <label className="inspection-frame-toggle"><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[selectedRecord.name] !== false} onChange={event => { if (event.target.checked) setShowLinkFrames(true); setLinkFrame(selectedRecord.name, event.target.checked); }} /> 显示此 Link 坐标系</label>
-                  <LinkEditor key={selectedRecord.name} link={selectedRecord} incoming={incomingJoint} mass={massDrafts[selectedRecord.name]} scaleInertia={massScaleInertia[selectedRecord.name] !== false}
-                    jointDraft={jointDrafts[incomingJoint?.name]} onMassChange={value => setMassDraft(selectedRecord.name, value)} onScaleChange={value => setMassScale(selectedRecord.name, value)}
-                    onApplyAll={() => applyLinkEdits(selectedRecord, incomingJoint)} onFlipLink={() => flipLinkFrame(selectedRecord)}
-                    onJointChange={changes => incomingJoint && updateJointDraft(incomingJoint.name, changes)} />
+                  {editor?.kind === 'link' ? <LinkEditForm
+                    link={selectedRecord}
+                    mass={massDrafts[selectedRecord.name]}
+                    scaleInertia={massScaleInertia[selectedRecord.name] !== false}
+                    onMassChange={value => setMassDraft(selectedRecord.name, value)}
+                    onScaleChange={value => setMassScale(selectedRecord.name, value)}
+                    canFlip={Boolean(incomingJoint)}
+                    flipRequested={linkFlipDrafts[selectedRecord.name] === true}
+                    flipLabel={isLinkFlipped(selectedRecord) ? '恢复翻转前姿态' : undefined}
+                    onFlipChange={value => setLinkFlipDraft(selectedRecord.name, value)}
+                    canApply={hasLinkDraft(selectedRecord)}
+                    onApply={() => finishPropertyEdit(applyLinkEdits(selectedRecord, incomingJoint, linkFlipDrafts[selectedRecord.name] === true))}
+                    onCancel={() => { discardPropertyEditor(); revealInspector(true); }}
+                  /> : <>
+                    <dl className="inspection-field-grid">
+                      <div><dt>质量</dt><dd>{selectedRecord.mass == null ? '—' : selectedRecord.mass.toFixed(4) + ' kg'}</dd></div>
+                      <div><dt>惯量</dt><dd>{selectedRecord.inertial ? '已配置' : '缺失'}</dd></div>
+                      <div><dt>可视几何</dt><dd>{selectedRecord.visual ? '已配置' : '缺失'}</dd></div>
+                      <div><dt>碰撞几何</dt><dd>{selectedRecord.collision ? '已配置' : '缺失'}</dd></div>
+                      {selectedRecord.meshes.length > 0 && <div className="inspection-field-wide"><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
+                    </dl>
+                    {selectedRecord.inertia && <details className="inspection-disclosure"><summary>惯性张量 <small>kg·m²</small></summary><code>{['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'].map(key => key + ' = ' + (selectedRecord.inertia[key] ?? '—')).join('\n')}</code></details>}
+                    {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span className="inspection-related-object"><small>查看父关节</small><span>{incomingJoint.name}</span></span><ChevronRight size={15} /></button>}
+                    <label className="inspection-frame-toggle"><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[selectedRecord.name] !== false} onChange={event => { if (event.target.checked) setShowLinkFrames(true); setLinkFrame(selectedRecord.name, event.target.checked); }} /> 显示此 Link 坐标系</label>
+                  </>}
                 </> : currentJoint ? <>
                   <div className="inspection-object-heading">
-                    <div><span>关节</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div><span className="inspection-object-type">{currentJoint.type}</span>
+                    <div><span>关节 · {currentJoint.type}</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div>
+                    {!editor && <button type="button" className="inspection-button inspection-edit-action" onClick={() => editProperty('joint', currentJoint.name)}>编辑关节</button>}
                   </div>
-                  <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
-                  <dl className="inspection-field-grid">
-                    <div className="inspection-field-wide"><dt>父 Link → 子 Link</dt><dd>{currentJoint.parent} → {currentJoint.child}</dd></div>
-                    <div><dt>轴向 XYZ</dt><dd className="inspection-vector">{currentJoint.axis.map((value, axis) => <span key={axis}>{Number(value).toFixed(2)}</span>)}</dd></div>
-                    <div><dt>位置 XYZ · m</dt><dd className="inspection-vector">{currentJoint.origin.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
-                    <div><dt>姿态 RPY · rad</dt><dd className="inspection-vector">{currentJoint.rpy.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
-                    <div><dt>力 / 速度</dt><dd>{currentJoint.limit ? (currentJoint.limit.effort ?? '—') + (currentJoint.type === 'prismatic' ? ' N' : ' N·m') + ' · ' + (currentJoint.limit.velocity ?? '—') + (currentJoint.type === 'prismatic' ? ' m/s' : ' rad/s') : '—'}</dd></div>
-                  </dl>
-                  {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span>{selectedRecord.name}</span><ChevronRight size={15} /></button>}
+                  {editor?.kind === 'joint' ? <JointEditForm
+                    joint={currentJoint}
+                    draft={jointDrafts[currentJoint.name]}
+                    onChange={changes => updateJointDraft(currentJoint.name, changes)}
+                    canApply={hasJointDraft(currentJoint)}
+                    onApply={() => finishPropertyEdit(applyJointEdits(currentJoint))}
+                    onCancel={() => { discardPropertyEditor(); revealInspector(true); }}
+                  /> : <>
+                    <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
+                    <dl className="inspection-field-grid">
+                      <div className="inspection-field-wide"><dt>父 Link → 子 Link</dt><dd>{currentJoint.parent} → {currentJoint.child}</dd></div>
+                      <div><dt>轴向 XYZ</dt><dd className="inspection-vector">{currentJoint.axis.map((value, axis) => <span key={axis}>{Number(value).toFixed(2)}</span>)}</dd></div>
+                      <div><dt>位置 XYZ · m</dt><dd className="inspection-vector">{currentJoint.origin.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
+                      <div><dt>姿态 RPY · rad</dt><dd className="inspection-vector">{currentJoint.rpy.map((value, axis) => <span key={axis}>{Number(value).toFixed(3)}</span>)}</dd></div>
+                      <div><dt>力 / 速度</dt><dd>{currentJoint.limit ? (currentJoint.limit.effort ?? '—') + (currentJoint.type === 'prismatic' ? ' N' : ' N·m') + ' · ' + (currentJoint.limit.velocity ?? '—') + (currentJoint.type === 'prismatic' ? ' m/s' : ' rad/s') : '—'}</dd></div>
+                    </dl>
+                    {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span className="inspection-related-object"><small>查看子 Link</small><span>{selectedRecord.name}</span></span><ChevronRight size={15} /></button>}
+                  </>}
                 </> : <p className="inspection-panel-empty">从结构树选择 Link 或关节，也可以直接点击模型。</p>}
               </div>}
             </div>
