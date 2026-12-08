@@ -24,7 +24,7 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 
 Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。带 `87274c5` 文件名的本机压缩包对应右栏改动前的第二版，GitHub 公开预览包对应原 `v0.3.0-preview.1` 界面。[正式发布](https://github.com/Nous3508/urdf-inspector/releases/latest) · [公开预览包](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)
 
-![第二版工作台，载入 Studio 导出的三轴机械臂](docs/images/v2-workbench.png)
+![第二版工作台，含内嵌圆角视口和展开的属性栏](docs/images/v2-workbench.png)
 
 ## 工作台操作
 
