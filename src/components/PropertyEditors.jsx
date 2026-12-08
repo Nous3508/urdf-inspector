@@ -65,6 +65,7 @@ function VectorField({ label, unit, components, values, onChange, accessory }) {
               inputMode="decimal"
               aria-label={[label, component, unit].filter(Boolean).join(' ')}
               value={values[index] ?? ''}
+              title={String(values[index] ?? '')}
               required
               onChange={event => {
                 // 浅拷贝保留其余分量，也避免改动从当前模型借用的数组。

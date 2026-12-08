@@ -118,18 +118,19 @@ export function JointMotion({ joint, value, onChange }) {
   return <section className="inspection-motion">
     <div className="inspection-section-head">
       <h3>运动预览</h3>
-      <button type="button" className="inspection-text-button" onClick={() => { setText(null); onChange(clamp(0)); }}><RotateCcw size={14} /> 回零</button>
+      {/* 将当前值和回零排在一起。较窄的属性栏允许工具随标题换行。 */}
+      <div className="inspection-motion-input">
+        <label>
+          <input type="number" aria-label={caption + ' ' + unit} step={linear ? '0.001' : '0.1'} value={text ?? Number((value * factor).toFixed(linear ? 4 : 2))} onChange={event => setText(event.target.value)} onBlur={commit} onKeyDown={event => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }} />
+          <span>{unit}</span>
+        </label>
+        <button type="button" className="inspection-text-button" onClick={() => { setText(null); onChange(clamp(0)); }}><RotateCcw size={14} /> 回零</button>
+      </div>
     </div>
-    <div className="inspection-motion-input">
-      <label>
-        <input type="number" aria-label={caption + ' ' + unit} step={linear ? '0.001' : '0.1'} value={text ?? Number((value * factor).toFixed(linear ? 4 : 2))} onChange={event => setText(event.target.value)} onBlur={commit} onKeyDown={event => {
-          if (event.key === 'Enter') event.currentTarget.blur();
-        }} />
-        <span>{unit}</span>
-      </label>
-      <output>{formatJointValue(joint, value)}</output>
-    </div>
-    <input className="inspection-range" type="range" style={{ '--motion-progress': ((max > min ? (clamp(value) - min) / (max - min) : 0) * 100) + '%' }} aria-label={joint.name + ' ' + caption} min={min} max={max} step={linear ? 0.001 : 0.01} value={clamp(value)} onChange={event => { setText(null); onChange(Number(event.target.value)); }} />
+    {/* 可见的当前值由数字输入提供。滑块同时向读屏提供带单位的值。 */}
+    <input className="inspection-range" type="range" aria-valuetext={formatJointValue(joint, clamp(value))} style={{ '--motion-progress': ((max > min ? (clamp(value) - min) / (max - min) : 0) * 100) + '%' }} aria-label={joint.name + ' ' + caption} min={min} max={max} step={linear ? 0.001 : 0.01} value={clamp(value)} onChange={event => { setText(null); onChange(Number(event.target.value)); }} />
     <div className="inspection-motion-range"><span>{formatJointValue(joint, min)}</span><span>{formatJointValue(joint, max)}</span></div>
   </section>;
 }

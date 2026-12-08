@@ -1,10 +1,13 @@
 .inspection-shell {
-  --wb-bg: #242624;
-  --wb-panel: #292c29;
-  --wb-raised: #323733;
-  --wb-edge: #424943;
-  --wb-ink: #edf0ec;
-  --wb-muted: #b6bcb5;
+  /* 侧栏、中央工作区和模型背景各有一个明度层级，亮蓝专用于关节选择。 */
+  --wb-bg: #191c1f;
+  --wb-panel: #232629;
+  --wb-workspace: #1f2225;
+  --wb-stage-center: #2a2f33;
+  --wb-raised: #2c3135;
+  --wb-edge: #3b4146;
+  --wb-ink: #eff1f2;
+  --wb-muted: #b3bcc3;
   --wb-accent: #a7cbbc;
   --wb-joint-accent: #8eb7ff;
   --wb-primary: #accdbf;
@@ -21,7 +24,7 @@
   --wb-radius-surface: 12px;
   --wb-rule: color-mix(in srgb, var(--wb-edge) 66%, var(--wb-panel));
   display: grid;
-  grid-template-rows: 47px minmax(0, 1fr) 28px;
+  grid-template-rows: 52px minmax(0, 1fr) 28px;
   height: 100dvh;
   min-width: 0;
   overflow: hidden;
@@ -32,12 +35,14 @@
 }
 
 :root[data-theme='light'] .inspection-shell {
-  --wb-bg: #e3e6e1;
-  --wb-panel: #f7f8f5;
-  --wb-raised: #edefea;
-  --wb-edge: #d0d6ce;
-  --wb-ink: #222923;
-  --wb-muted: #515b52;
+  --wb-bg: #e0e5e8;
+  --wb-panel: #f8f9fa;
+  --wb-workspace: #eef1f3;
+  --wb-stage-center: #f2f5f7;
+  --wb-raised: #edf0f2;
+  --wb-edge: #d4dbe0;
+  --wb-ink: #252c31;
+  --wb-muted: #505e68;
   --wb-accent: #345e50;
   --wb-joint-accent: #3159a1;
   --wb-primary: #2f574a;
@@ -56,11 +61,11 @@
 .inspection-shell :is(button, summary, input, select, pre):focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
 .inspection-shell :is(h1, h2, h3, p, dl, dd) { margin: 0; }
 .inspection-shell :is(button, summary, select) { -webkit-tap-highlight-color: transparent; }
-.inspection-header { z-index: 10; display: flex; align-items: center; gap: 19px; padding: 0 16px;
+.inspection-header { z-index: 10; display: flex; align-items: center; gap: 16px; padding: 0 18px;
   border-bottom: 1px solid var(--wb-edge); background: var(--wb-panel); }
 .inspection-brand, .inspection-header-actions, .inspection-utilities, .inspection-open-group { display: flex; align-items: center; }
 .inspection-brand { gap: 7px; min-width: 0; padding-right: 16px; border-right: 1px solid var(--wb-edge); }
-.inspection-brand strong { font-size: 15px; font-weight: 630; letter-spacing: -.03em; white-space: nowrap; }
+.inspection-brand strong { font-size: 16px; font-weight: 660; letter-spacing: -.03em; white-space: nowrap; }
 .inspection-brand > span {
   color: var(--wb-accent);
   font: 630 12px/1 'Cascadia Mono', Consolas, monospace;
@@ -116,13 +121,13 @@
 .alert-count.warning { color: var(--wb-warn); background: var(--wb-warn-bg); }
 
 .inspection-grid { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr); }
-.inspection-grid.has-inspector { grid-template-columns: minmax(0, 1fr) clamp(285px, 25vw, 380px); }
-.inspection-grid.has-tree { grid-template-columns: clamp(214px, 17vw, 270px) minmax(0, 1fr) clamp(285px, 25vw, 380px); }
+.inspection-grid.has-inspector { grid-template-columns: minmax(0, 1fr) clamp(302px, 26vw, 390px); }
+.inspection-grid.has-tree { grid-template-columns: clamp(220px, 18vw, 284px) minmax(0, 1fr) clamp(302px, 26vw, 390px); }
 .inspection-structure, .inspection-properties { min-width: 0; min-height: 0; background: var(--wb-panel); }
 .inspection-structure { display: flex; flex-direction: column; border-right: 1px solid var(--wb-edge); }
-.structure-heading { display: grid; gap: 10px; padding: 14px 13px 10px; }
+.structure-heading { display: grid; gap: 10px; padding: 16px 14px 12px; }
 .structure-heading h2, .inspection-object-heading h2, .diagnostic-heading h2, .inspection-source h2 { font-size: 16px; font-weight: 680; line-height: 1.35; }
-.structure-heading h2 { padding-left: 3px; font-size: 14px; }
+.structure-heading h2 { padding-left: 3px; font-size: 15px; }
 .inspection-segment { display: flex; gap: 4px; }
 .inspection-segment button { flex: 0 0 auto; min-height: 28px; padding: 0 8px; color: var(--wb-muted); background: transparent; border: 0; border-radius: var(--wb-radius-control); white-space: nowrap; }
 .inspection-segment button:hover { color: var(--wb-ink); background: var(--wb-raised); }
@@ -183,12 +188,12 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .structure-empty { padding: 8px; color: var(--wb-muted); }
 
 /* 视口与相邻栏之间留一点空间，模型画布和工具仍在同一个裁切范围内。 */
-.inspection-workspace { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 5px; padding: 0 10px 10px; background: var(--wb-panel); }
-.inspection-model-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; min-height: 45px; padding: 6px 4px 2px; }
+.inspection-workspace { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 7px; padding: 0 12px 12px; background: var(--wb-workspace); }
+.inspection-model-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; min-height: 56px; padding: 6px 5px 2px; }
 .inspection-model-name { min-width: 0; }
-.inspection-shell .inspection-model-name h1 { overflow: hidden; color: var(--wb-ink); font-size: 16px; font-weight: 630; line-height: 1.24; text-overflow: ellipsis; white-space: nowrap; }
-.inspection-shell .inspection-model-name p { color: var(--wb-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inspection-model-stats { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 10px; color: var(--wb-muted); font-size: 11.5px; }
+.inspection-shell .inspection-model-name h1 { overflow: hidden; color: var(--wb-ink); font-size: clamp(16px, 1.38vw, 20px); font-weight: 660; line-height: 1.22; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
+.inspection-shell .inspection-model-name p { margin-top: 2px; color: var(--wb-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspection-model-stats { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px 13px; color: var(--wb-muted); font-size: 12px; }
 .inspection-model-stats span { white-space: nowrap; }
 .inspection-description-select {
   max-width: 100%;
@@ -201,11 +206,13 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
   font-size: 12px !important;
 }
 .inspection-model-stats b { color: var(--wb-ink); font-weight: 620; font-variant-numeric: tabular-nums; }
-.inspection-shell .inspection-viewport { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--wb-bg); border: 1px solid var(--wb-rule); border-radius: var(--wb-radius-surface); box-shadow: none; }
+.inspection-shell .inspection-viewport { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--wb-edge); border-radius: var(--wb-radius-surface); box-shadow: none;
+  /* 背景由 CSS 绘制，跟随主题变化，无需为渐变增加场景对象。 */
+  background: radial-gradient(ellipse at 50% 40%, var(--wb-stage-center), var(--wb-bg) 86%); }
 .inspection-shell .inspection-viewport::before { display: none; }
 .inspection-workspace > .inspection-viewport:first-child { margin-top: 10px; }
 .inspection-shell .inspection-viewport:fullscreen { border: none; border-radius: 0; }
-.inspection-viewport-tools { position: absolute; z-index: 4; top: 10px; right: 10px; display: flex; align-items: center; gap: 3px; padding: 3px;
+.inspection-viewport-tools { position: absolute; z-index: 4; top: 12px; right: 12px; display: flex; align-items: center; gap: 3px; padding: 3px;
   border: 1px solid var(--wb-edge); border-radius: 10px; background: var(--wb-panel); }
 .inspection-viewport-tools select { min-height: 30px; padding: 2px 7px; color: var(--wb-ink); background: var(--wb-raised); border: 1px solid var(--wb-rule); border-radius: var(--wb-radius-control); }
 .inspection-viewport-tools .inspection-icon { min-height: 32px; width: 32px; }
@@ -239,15 +246,15 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .inspection-progress span { display: block; height: 100%; background: var(--wb-accent); }
 
 .inspection-properties { display: flex; flex-direction: column; border-left: 1px solid var(--wb-edge); }
-.inspection-tabs { display: flex; align-items: center; column-gap: 5px; padding: 6px 12px; min-height: 45px; border-bottom: 1px solid var(--wb-rule); }
+.inspection-tabs { display: flex; align-items: center; column-gap: 6px; padding: 7px 14px; min-height: 48px; border-bottom: 1px solid var(--wb-rule); }
 .inspection-tabs button { display: flex; gap: 5px; justify-content: center; align-items: center; min-height: 31px; padding: 0 9px; color: var(--wb-muted); background: transparent; border: 0; border-radius: var(--wb-radius-control); }
 .inspection-tabs button:hover { color: var(--wb-ink); background: var(--wb-raised); }
 .inspection-tabs button[aria-pressed='true'] { color: var(--wb-accent); background: var(--wb-select); font-weight: 640; }
 .inspection-tabs .assistant-tab { margin-left: auto; font-size: 12px; }
-.inspection-inspector-content { flex: 1; min-height: 0; padding: 15px 15px 16px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
-.inspection-object-heading { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 13px; min-width: 0; }
+.inspection-inspector-content { flex: 1; min-height: 0; padding: 18px 17px 16px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--wb-edge) transparent; }
+.inspection-object-heading { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 15px; min-width: 0; }
 .inspection-object-heading > div { min-width: 0; flex: 1; }
-.inspection-object-heading > div > span { display: block; color: var(--wb-muted); font-size: 12px; }
+.inspection-object-heading > div > span { display: block; margin-bottom: 4px; color: var(--wb-accent); font-size: 11.5px; font-weight: 620; }
 .inspection-object-heading h2 { overflow-wrap: anywhere; font-family: 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', monospace; font-size: 16px; }
 .inspection-object-heading h2:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 4px; }
 .inspection-shell .inspection-field-grid { display: grid; grid-template-columns: minmax(0, 1fr); margin: 11px 0; border-top: 1px solid var(--wb-rule); }
@@ -262,13 +269,14 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .inspection-frame-toggle { margin-bottom: 10px; color: var(--wb-muted); background: transparent; }
 .inspection-asset-name { display: block; }
 .inspection-section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.inspection-section-head h3 { font-size: 14px; font-weight: 650; }
+.inspection-section-head h3 { font-size: 14px; font-weight: 670; }
 /* 给试动和永久参数不同的界面边界。试动面板里的数值不进入导出的 URDF。 */
 .inspection-motion { padding: 11px 12px 8px; background: var(--wb-bg); border: 1px solid var(--wb-rule); border-radius: var(--wb-radius-surface); }
 .inspection-motion-input, .inspection-motion-range { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--wb-muted); font-variant-numeric: tabular-nums; }
-.inspection-motion-input { margin-top: 7px; }
+.inspection-motion .inspection-section-head { flex-wrap: wrap; }
+.inspection-motion-input { gap: 10px; margin-inline-start: auto; }
 .inspection-motion-input label { display: flex; gap: 4px; align-items: center; }
-.inspection-motion-input input { width: 96px; min-height: 30px; padding: 3px 6px; color: var(--wb-ink); background: var(--wb-raised); border: 1px solid var(--wb-edge); border-radius: var(--wb-radius-control); font-variant-numeric: tabular-nums; }
+.inspection-motion-input input { width: 76px; min-height: 30px; padding: 3px 6px; color: var(--wb-ink); background: var(--wb-raised); border: 1px solid var(--wb-edge); border-radius: var(--wb-radius-control); font-variant-numeric: tabular-nums; }
 .inspection-motion-range { font-size: 12px; }
 .inspection-shell .inspection-range {
   appearance: none;
@@ -355,10 +363,10 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   .inspection-grid { display: block; overflow-y: auto; }
   .inspection-grid:not(.has-inspector) .inspection-workspace { height: 100%; }
   .inspection-workspace { min-height: min(590px, 64dvh); padding: 0 7px 7px; }
-  .inspection-model-heading { min-height: 40px; padding: 4px 2px; gap: 8px; }
+  .inspection-model-heading { min-height: 46px; padding: 4px 2px; gap: 8px; }
   .inspection-model-stats { gap: 2px 8px; flex: 0 1 45%; }
   .inspection-properties { min-height: 230px; border-top: 1px solid var(--wb-edge); border-left: 0; }
-  .inspection-inspector-content { overflow: visible; }
+  .inspection-inspector-content { padding: 14px 12px 16px; overflow: visible; }
   .inspection-structure { position: fixed; top: 46px; bottom: 29px; }
   .inspection-viewport-tools { right: 7px; top: 7px; }
   .inspection-footer { padding: 0 8px; gap: 9px; }
@@ -385,7 +393,7 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   margin-top: 10px;
 }
 .inspection-motion + .inspection-editor { margin-top: 15px; }
-.inspection-editor h3 { font-size: 13px; font-weight: 640; }
+.inspection-editor h3 { font-size: 14px; font-weight: 670; }
 .inspection-editor-fields {
   display: grid;
   gap: 7px;
@@ -408,14 +416,17 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
 .inspection-editor-field select {
   width: 100%;
   min-width: 0;
-  min-height: 32px;
-  padding: 3px 7px;
+  min-height: 34px;
+  padding: 4px 7px;
   color: var(--wb-ink);
   background: var(--wb-raised);
   border: 1px solid var(--wb-edge);
   border-radius: var(--wb-radius-control);
   font-variant-numeric: tabular-nums;
 }
+/* 窄分量框优先留出数字空间，仍可用方向键调节。 */
+.inspection-editor-vector .inspection-editor-field input { appearance: textfield; font-size: 12px; }
+.inspection-editor-vector .inspection-editor-field input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .inspection-editor-check { display: flex; align-items: flex-start; gap: 7px; }
 .inspection-editor-check input { flex: none; margin: 3px 0 0; }
 .inspection-editor-help { color: var(--wb-muted); font-size: 12px; }

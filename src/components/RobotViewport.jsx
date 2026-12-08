@@ -218,7 +218,6 @@ export default function RobotViewport({
     const mount = mountRef.current;
     if (!mount) return undefined;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#242624');
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
     camera.up.set(0, 0, 1);
@@ -227,7 +226,8 @@ export default function RobotViewport({
 
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      // 画布透明，工作台负责背景。模型、网格和方向标仍由 WebGL 绘制。
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch (error) {
       setFatal('当前浏览器无法创建 WebGL 上下文，三维视图不可用。请检查显卡驱动，或开启浏览器的硬件加速后重试。');
       onError?.(error);
@@ -436,7 +436,6 @@ export default function RobotViewport({
     const scene = sceneRef.current;
     if (!scene) return;
     const isLight = theme === 'light';
-    scene.background.set(isLight ? '#E3E6E1' : '#252725');
     const grid = scene.getObjectByName('helper-grid');
     if (grid?.material) {
       const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
@@ -445,7 +444,7 @@ export default function RobotViewport({
         // follow the theme instead of staying dark in light mode.
         material.vertexColors = false;
         material.color?.set(isLight ? '#6B756F' : '#838D85');
-        material.opacity = isLight ? 0.22 : 0.18;
+        material.opacity = isLight ? 0.19 : 0.14;
         material.needsUpdate = true;
       });
     }
