@@ -60,13 +60,23 @@ function prepareViewerXml(xml, urdfPath, assets) {
   }
 }
 
+const GEOMETRY_EDGE_NAME = 'helper-geometry-edge';
+
 function applyRenderMode(root, mode) {
   const wireframe = mode === 'wireframe';
   const flatShading = mode === 'flat';
   const transparent = mode === 'xray';
   const opacity = transparent ? 0.32 : 1;
+  const showEdges = mode === 'edges';
+  const meshesNeedingEdges = [];
   root.traverse(object => {
     if (!object.isMesh || !object.material) return;
+    const edges = object.children.find(child => child.name === GEOMETRY_EDGE_NAME);
+    if (edges) {
+      edges.visible = showEdges;
+    } else if (showEdges && object.geometry?.attributes.position && !object.isSkinnedMesh && !object.isInstancedMesh) {
+      meshesNeedingEdges.push(object);
+    }
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach(material => {
       if (material.wireframe === wireframe && material.flatShading === flatShading
@@ -80,6 +90,16 @@ function applyRenderMode(root, mode) {
       material.needsUpdate = true;
     });
   });
+  // 只画明显的几何折边。延迟到首次使用才生成，切换模式复用，随模型一起释放。
+  for (const mesh of meshesNeedingEdges) {
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(mesh.geometry, 23),
+      new THREE.LineBasicMaterial({ color: '#3f5863', transparent: true, opacity: 0.71 }),
+    );
+    edges.name = GEOMETRY_EDGE_NAME;
+    edges.raycast = () => {};
+    mesh.add(edges);
+  }
 }
 
 function clearHighlight(entries) {
@@ -599,10 +619,9 @@ export default function RobotViewport({
     // Keep the original URDF transform. The renderer is configured as Z-up.
     robot.rotation.x = 0;
     robot.traverse(object => {
-      if (object.isMesh) {
-        object.castShadow = true;
-        object.receiveShadow = true;
-      }
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
     });
     scene.add(robot);
     applyRenderMode(robot, renderModeRef.current);

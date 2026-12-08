@@ -1,15 +1,130 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleDot, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { defaultJointRange, formatJointValue } from '../lib/urdf';
+
+export function PaneDivider({ side, targetId, label }) {
+  const dividerRef = useRef(null);
+  const dragRef = useRef(null);
+  const direction = side === 'left' ? 1 : -1;
+  const property = '--wb-' + side + '-width';
+  const storageKey = 'urdf-inspector-pane-' + side;
+
+  useEffect(() => {
+    const divider = dividerRef.current;
+    const grid = divider.parentElement;
+    const pane = document.getElementById(targetId);
+    if (!pane) return undefined;
+    try {
+      const saved = Number(localStorage.getItem(storageKey));
+      if (Number.isFinite(saved) && saved > 0) grid.style.setProperty(property, saved + 'px');
+    } catch {
+      // 本地 HTML 在少数浏览器配置中无法写入存储，拖动仍在本次会话生效。
+    }
+    const observer = new ResizeObserver(() => {
+      const { min, max } = paneLimits(grid, side);
+      divider.setAttribute('aria-valuemin', String(min));
+      divider.setAttribute('aria-valuemax', String(max));
+      divider.setAttribute('aria-valuenow', String(Math.round(pane.getBoundingClientRect().width)));
+    });
+    observer.observe(pane);
+    return () => {
+      observer.disconnect();
+      delete grid.dataset.resizing;
+    };
+  }, [property, side, storageKey, targetId]);
+
+  // 只改布局变量。拖动时 ResizeObserver 负责刷新画布，不重算机器人模型。
+  function resize(grid, requestedWidth) {
+    const { min, max } = paneLimits(grid, side);
+    const width = Math.round(Math.min(max, Math.max(min, requestedWidth)));
+    grid.style.setProperty(property, width + 'px');
+    return width;
+  }
+
+  function save(width) {
+    try { localStorage.setItem(storageKey, String(width)); } catch { /* storage can be unavailable */ }
+  }
+
+  function onPointerDown(event) {
+    if (!event.isPrimary || event.button !== 0) return;
+    const divider = event.currentTarget;
+    const pane = document.getElementById(targetId);
+    if (!pane) return;
+    divider.setPointerCapture(event.pointerId);
+    divider.focus({ preventScroll: true });
+    dragRef.current = { pointerId: event.pointerId, start: event.clientX, width: pane.getBoundingClientRect().width };
+    divider.parentElement.dataset.resizing = side;
+  }
+
+  function onPointerMove(event) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.current = resize(event.currentTarget.parentElement, drag.width + (event.clientX - drag.start) * direction);
+  }
+
+  function onDragEnd(event) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.current !== undefined) save(drag.current);
+    dragRef.current = null;
+    delete event.currentTarget.parentElement.dataset.resizing;
+  }
+
+  function onKeyDown(event) {
+    const grid = event.currentTarget.parentElement;
+    const pane = document.getElementById(targetId);
+    if (!pane) return;
+    const step = event.shiftKey ? 40 : 16;
+    const width = pane.getBoundingClientRect().width;
+    const { min, max } = paneLimits(grid, side);
+    const next = {
+      ArrowLeft: width - step * direction,
+      ArrowRight: width + step * direction,
+      Home: min,
+      End: max,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    save(resize(grid, next));
+  }
+
+  return <div
+    ref={dividerRef}
+    className={'inspection-divider inspection-divider-' + side}
+    tabIndex={0}
+    role="separator"
+    aria-label={label}
+    aria-orientation="vertical"
+    aria-controls={targetId}
+    title={label}
+    onPointerDown={onPointerDown}
+    onPointerMove={onPointerMove}
+    onLostPointerCapture={onDragEnd}
+    onKeyDown={onKeyDown}
+  />;
+}
+
+function paneLimits(grid, side) {
+  const css = getComputedStyle(grid);
+  const minimum = Number.parseFloat(css.getPropertyValue('--wb-' + side + '-min'));
+  const maximum = Number.parseFloat(css.getPropertyValue('--wb-' + side + '-max'));
+  const percentage = Number.parseFloat(css.getPropertyValue('--wb-' + side + '-percent'));
+  return { min: minimum, max: Math.max(minimum, Math.floor(Math.min(maximum, grid.clientWidth * percentage / 100))) };
+}
 
 function buildTree(links, joints, folded) {
   const children = new Map();
   const incoming = new Set();
   const names = new Set(links.map(link => link.name));
-  for (const joint of joints) {
-    if (!names.has(joint.parent) || !names.has(joint.child)) continue;
+  const detached = [];
+  for (const [index, joint] of joints.entries()) {
+    const edge = { joint, index };
+    if (!names.has(joint.parent) || !names.has(joint.child)) {
+      detached.push({ ...edge, depth: 0 });
+      continue;
+    }
     if (!children.has(joint.parent)) children.set(joint.parent, []);
-    children.get(joint.parent).push(joint.child);
+    children.get(joint.parent).push(edge);
     incoming.add(joint.child);
   }
   const roots = links.filter(link => !incoming.has(link.name)).map(link => link.name);
@@ -19,20 +134,29 @@ function buildTree(links, joints, folded) {
   function visit(root) {
     const stack = [{ name: root, depth: 0, hidden: false }];
     while (stack.length) {
-      const { name, depth, hidden } = stack.pop();
+      const { name, edge, depth, hidden } = stack.pop();
+      // 关节是树的一条边。环或多个父关节仍可检查，每个 Link 只展开一次。
+      if (edge && !hidden) rows.push({ ...edge, depth });
       if (seen.has(name)) continue;
       seen.add(name);
       const descendants = children.get(name) || [];
       if (!hidden) rows.push({ name, depth, branch: descendants.length > 0 });
       for (let index = descendants.length - 1; index >= 0; index--) {
-        stack.push({ name: descendants[index], depth: depth + 1, hidden: hidden || folded.has(name) });
+        const descendant = descendants[index];
+        stack.push({
+          name: descendant.joint.child,
+          edge: descendant,
+          depth: depth + 1,
+          hidden: hidden || folded.has(name),
+        });
       }
     }
   }
 
   for (const root of roots) visit(root);
   for (const name of names) visit(name);
-  return rows;
+  // 端点缺失的关节仍可选中，便于从结构树定位有效性问题。
+  return rows.concat(detached);
 }
 
 function StructureName({ name }) {
@@ -45,15 +169,14 @@ function StructureName({ name }) {
 }
 
 export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint }) {
-  const [mode, setMode] = useState('links');
   const [query, setQuery] = useState('');
   const [folded, setFolded] = useState(() => new Set());
   const filter = query.trim().toLocaleLowerCase();
   const matches = value => value.toLocaleLowerCase().includes(filter);
   const rows = useMemo(() => buildTree(report.links, report.joints, filter ? new Set() : folded), [report.links, report.joints, filter, folded]);
-  const links = rows.filter(row => matches(row.name));
-  const joints = report.joints.filter(joint => [joint.name, joint.parent, joint.child].some(matches));
-  const visible = mode === 'links' ? links.length : joints.length;
+  const visibleRows = rows.filter(row => row.joint
+    ? [row.joint.name, row.joint.parent, row.joint.child].some(matches)
+    : matches(row.name));
 
   function toggle(name) {
     setFolded(previous => {
@@ -67,35 +190,41 @@ export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint
   return <>
     <div className="structure-heading">
       <h2>模型结构</h2>
-      <div className="inspection-segment" aria-label="结构显示">
-        <button type="button" aria-pressed={mode === 'links'} onClick={() => setMode('links')}>Link <span>{report.links.length}</span></button>
-        <button type="button" aria-pressed={mode === 'joints'} onClick={() => setMode('joints')}>关节 <span>{report.joints.length}</span></button>
-      </div>
       <label className="structure-search">
         <Search size={15} />
-        <input aria-label="查找 Link 或关节" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={mode === 'links' ? '查找 Link' : '查找关节'} />
+        <input aria-label="查找 Link 或关节" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查找 Link 或关节" />
       </label>
     </div>
-    <div className="structure-list" aria-label={mode === 'links' ? 'Link 结构' : '关节列表'}>
-      {visible === 0 && <p className="structure-empty">{filter ? '没有找到匹配的对象' : '当前模型没有此类对象'}</p>}
-      {mode === 'links' ? links.map(row => (
-        <div className={'structure-row' + (selectedLink === row.name ? ' is-selected' : '')} key={row.name} style={{ '--tree-depth': filter ? 0 : Math.min(row.depth, 7) }}>
-          {row.branch && !filter ? (
-            <button type="button" className="tree-disclosure" aria-label={(folded.has(row.name) ? '展开 ' : '折叠 ') + row.name} aria-expanded={!folded.has(row.name)} onClick={() => toggle(row.name)}>
-              {folded.has(row.name) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+    <div className="structure-list" aria-label="Link 和关节">
+      {visibleRows.length === 0 && <p className="structure-empty">{filter ? '没有找到匹配的对象' : '当前模型没有对象'}</p>}
+      {visibleRows.map(row => {
+        const depth = { '--tree-depth': filter ? 0 : Math.min(row.depth, 7) };
+        if (row.joint) {
+          const { joint } = row;
+          const active = Boolean(selectedJoint) && selectedJoint === joint.name;
+          return (
+            <div className={'structure-row joint-row' + (active ? ' is-selected' : '')} key={'joint-' + row.index} style={depth}>
+              <span className="tree-disclosure" aria-hidden="true" />
+              <button className="structure-object" type="button" aria-pressed={active} onClick={() => onJoint(joint.name)} title={joint.name}>
+                <SlidersHorizontal size={14} /><StructureName name={joint.name || '未命名关节'} />
+              </button>
+            </div>
+          );
+        }
+        const active = Boolean(selectedLink) && selectedLink === row.name;
+        return (
+          <div className={'structure-row link-row' + (active ? ' is-selected' : '')} key={'link-' + row.name} style={depth}>
+            {row.branch && !filter ? (
+              <button type="button" className="tree-disclosure" aria-label={(folded.has(row.name) ? '展开 ' : '折叠 ') + row.name} aria-expanded={!folded.has(row.name)} onClick={() => toggle(row.name)}>
+                {folded.has(row.name) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              </button>
+            ) : <span className="tree-disclosure" aria-hidden="true" />}
+            <button className="structure-object" type="button" aria-pressed={active} onClick={() => onLink(row.name)} title={row.name}>
+              <Box size={15} /><StructureName name={row.name || '未命名 Link'} />
             </button>
-          ) : <span className="tree-disclosure" aria-hidden="true" />}
-          <button className="structure-object" type="button" aria-pressed={selectedLink === row.name} onClick={() => onLink(row.name)} title={row.name}>
-            <Box size={15} /><StructureName name={row.name || '未命名 Link'} />
-          </button>
-        </div>
-      )) : joints.map((joint, index) => (
-        <div className={'structure-row joint-row' + (selectedJoint === joint.name ? ' is-selected' : '')} key={joint.name + index}>
-          <button className="structure-object" type="button" aria-pressed={selectedJoint === joint.name} onClick={() => onJoint(joint.name)} title={joint.name}>
-            <SlidersHorizontal size={15} /><StructureName name={joint.name || '未命名关节'} /><small>{joint.type}</small>
-          </button>
-        </div>
-      ))}
+          </div>
+        );
+      })}
     </div>
   </>;
 }

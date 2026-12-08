@@ -131,7 +131,6 @@ try {
 
   await evaluate(`[...document.querySelectorAll('button')].find(node => node.textContent.includes('加载演示模型'))?.click()`);
   await waitFor(`document.querySelector('.workspace-head h1')?.innerText.includes('Demo')`);
-  await evaluate(`document.querySelector('.inspection-segment button:nth-child(2)')?.click()`);
   await waitFor(`document.querySelectorAll('.joint-row').length === 3`);
   await evaluate(`document.querySelector('.diagnostics-trigger')?.click()`);
   await waitFor(`!!document.querySelector('.inspection-diagnostics .diagnostic-heading')`, 5000);
@@ -143,13 +142,14 @@ try {
   })`));
   await evaluate(`document.querySelector('.inspection-tabs button')?.click()`);
   assert(demo.robot?.includes('Demo'), `演示模型名称不对：${demo.robot}`);
+  // 关节与 Link 同在一棵树，展开的连接行紧邻它的子 Link。
+  assert(await evaluate("document.querySelector('.joint-row .structure-object[title=joint_1]').closest('.structure-row').nextElementSibling.querySelector('.structure-object').title === 'link_1'"), '关节后方缺少对应子 Link');
   assert(demo.joints === 3, `关节数不对：${demo.joints}`);
   assert(demo.score?.includes('通过'), `诊断未通过：${demo.score}`);
   assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
   console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
 
   // Link 的展开表单仍以应用为提交边界。返回父关节后，名称和预览应跟随切换。
-  await evaluate("document.querySelector('.inspection-segment button:first-child').click()");
   await evaluate(`document.querySelector('.structure-object[title="link_1"]').click()`);
   await waitFor("!!document.querySelector('.inspection-editor fieldset input[type=checkbox]')");
   assert(!await evaluate("!!document.querySelector('.inspection-editor select')"), 'Link 参数栏混入了关节定义');
@@ -215,10 +215,12 @@ try {
   const modelInput = await send('DOM.querySelector', { nodeId: documentNode2.result.root.nodeId, selector: 'input[accept*=".stl"]' });
   assert(modelInput.result?.nodeId, '找不到单文件模型输入');
   await send('DOM.setFileInputFiles', { nodeId: modelInput.result.nodeId, files: [stlFixture] });
-  await waitFor("!!document.querySelector('.preview-panel')", 15000);
-  const preview = await evaluate("document.querySelector('.preview-panel')?.innerText || ''");
-  assert(preview.includes('sample.stl'), '预览面板没有文件名：' + preview);
-  assert(preview.includes('TRIANGLES'), '预览面板缺少三角形统计');
+  await waitFor("!!document.querySelector('.inspection-preview')", 15000);
+  const preview = await evaluate("document.querySelector('.inspection-preview')?.innerText || ''");
+  // 预览文件名出现在视口标题，文件信息栏保留几何统计。
+  const previewName = await evaluate("document.querySelector('.workspace-head h1')?.innerText || ''");
+  assert(previewName.includes('sample.stl'), '预览标题没有文件名：' + previewName);
+  assert(preview.includes('三角面'), '预览面板缺少三角形统计');
   assert(await evaluate("!!document.querySelector('canvas')"), '单文件预览没有画布');
   console.log('PASS 单文件 STL 预览');
 

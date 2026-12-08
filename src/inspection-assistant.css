@@ -20,36 +20,16 @@
   overflow: visible;
 }
 
-/* 复用检查器的色板和文字层级，服务状态在窄面板可以自然换行。 */
+/* 标题和服务状态跟随右栏的常规文字层级。 */
 .inspection-properties .ai-panel > .panel-title-row {
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 5px 9px;
 }
-.inspection-properties .ai-panel .section-heading { flex: 1 1 110px; min-width: 0; align-items: flex-start; gap: 7px; }
-.inspection-properties .ai-panel .section-icon {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  color: var(--wb-accent);
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-}
-.inspection-properties .ai-panel .section-heading h3 { color: var(--wb-ink); font-size: 14px; font-weight: 680; }
-.inspection-properties .ai-panel .section-heading p { margin-top: 2px; color: var(--wb-muted); font-size: 11px; overflow-wrap: anywhere; }
-.inspection-properties .ai-panel .ai-panel-head { flex: none; margin-inline-start: auto; gap: 4px; }
-.inspection-properties .ai-panel .badge {
-  min-height: 23px;
-  padding: 0 6px;
-  color: var(--wb-muted);
-  background: var(--wb-raised);
-  border: 1px solid var(--wb-edge);
-  border-radius: var(--wb-radius-control);
-  font-size: 11px;
-}
-.inspection-properties .ai-panel .badge.teal { color: var(--wb-accent); background: var(--wb-select); }
+.inspection-properties .ai-panel .panel-title-row h2 { font-size: 15px; font-weight: 650; }
+.inspection-properties .ai-panel .ai-panel-head { flex: none; margin-inline-start: auto; gap: 5px; }
+.inspection-properties .ai-panel .ai-provider { color: var(--wb-muted); font-size: 12px; }
 .inspection-properties .ai-panel .icon-button {
   width: 30px;
   height: 30px;
@@ -59,13 +39,13 @@
 }
 .inspection-properties .ai-panel .icon-button:hover { color: var(--wb-ink); background: var(--wb-raised); border-color: var(--wb-edge); }
 
-/* 助手的二级标签借用属性栏的选中色，留在同一块面板内。 */
+/* 二级标签使用与属性栏相同的下划线，留在同一块面板内。 */
 .inspection-properties .ai-panel .ai-mode-switch {
   flex: none;
   align-items: stretch;
   gap: 5px;
   margin: 0;
-  padding: 0 0 7px;
+  padding: 0;
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--wb-rule);
@@ -78,12 +58,13 @@
   color: var(--wb-muted);
   background: transparent;
   border: 0;
-  border-radius: var(--wb-radius-control);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   box-shadow: none;
   font-size: 13px;
 }
-.inspection-properties .ai-panel .ai-mode-switch button:hover { color: var(--wb-ink); background: var(--wb-raised); }
-.inspection-properties .ai-panel .ai-mode-switch button.active { color: var(--wb-accent); background: var(--wb-select); font-weight: 640; }
+.inspection-properties .ai-panel .ai-mode-switch button:hover { color: var(--wb-ink); }
+.inspection-properties .ai-panel .ai-mode-switch button.active { color: var(--wb-ink); border-bottom-color: var(--wb-accent); font-weight: 640; }
 
 /* 记录区填充可用高度，消息增多时只滚动记录，底部指令区仍可操作。 */
 .inspection-properties .ai-panel > .chat-messages {

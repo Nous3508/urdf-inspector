@@ -24,12 +24,14 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 
 Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。带 `87274c5` 文件名的本机压缩包对应右栏改动前的第二版，GitHub 公开预览包对应原 `v0.3.0-preview.1` 界面。[正式发布](https://github.com/Nous3508/urdf-inspector/releases/latest) · [公开预览包](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)
 
-![浅色工作台，显示三维模型与展开的 Link 属性](docs/images/v2-workbench.png)
+![浅色工作台，显示三维模型、结构树和 Link 属性](docs/images/v2-workbench.png)
+
+启动页提供本地文件、文件夹和内置演示三个入口。[查看启动页](docs/images/v2-start.png)
 
 ## 工作台操作
 
 1. 点击顶栏「打开」选择 ZIP、URDF 或三维模型文件。它旁边的下拉菜单可以打开 URDF 文件夹或加载演示模型。
-2. 在左侧「Link」或「关节」中查找对象，右侧「属性」会跟随选中项。也可以直接点三维模型选中 Link。若包里有多个 URDF，可从视口标题下方切换。
+2. 在左侧结构树查找 Link 或关节。关节列在对应子 Link 前，右侧「属性」会跟随选中项。也可以直接点三维模型选中 Link。若包里有多个 URDF，可从视口标题下方切换。
 3. 根据用途操作右侧面板。
 
    | 目的 | 操作 |
@@ -52,7 +54,9 @@ Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。带 `872
 - 关节滑块驱动模型：revolute 显示角度，prismatic 显示位移，fixed 不显示滑块
 - 静态检查结构、关节、质量、惯性、几何和网格引用；网格加载失败也会写回诊断
 - 诊断在右侧检查器中显示，支持按错误、警告筛选，点击可定位的诊断会选中相应 Link 或关节
-- 左侧结构树支持展开、搜索和按 Link / 关节查看，单击模型也可以选中 Link
+- 左侧结构树同时显示 Link 和关节，支持折叠和搜索。单击模型也可以选中 Link
+- 拖动视窗两边的分隔线可调整三栏宽度。分隔线也支持方向键，尺寸保存在本机
+- 视口右上可切换实体、实体＋边线、平面着色、线框和半透明。实体＋边线突出几何折边
 - 编辑 link 质量、关节模式、上下限、effort、velocity、origin xyz/rpy、旋转轴
 - 可暂存 Link 绕自身 X 轴的 180° 翻转。点「应用修改」后，父关节坐标系带动该 Link 和子级一起转动。可以在同一编辑器中恢复原姿态
 - 质量变化时可按比例缩放已有惯量分量，保留质心和惯量坐标系
