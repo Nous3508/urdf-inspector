@@ -102,11 +102,27 @@ function applyRenderMode(root, mode) {
   }
 }
 
+// URDFLink 同时包含自身外观和下游关节，隐藏外观节点可以保留整棵运动树。
+const linkVisuals = link => link?.children.filter(child => child.isURDFVisual) ?? [];
+
+function isVisibleInScene(object) {
+  for (let current = object; current; current = current.parent) {
+    if (!current.visible) return false;
+  }
+  return true;
+}
+
+function renderedJoint(robot, name) {
+  const joint = name && robot.joints?.[name];
+  // 有环的 URDF 可能保留无法挂到机器人根节点的关节。只遍历场景里的支链。
+  return joint?.isURDFJoint && robot.getObjectById(joint.id) === joint ? joint : null;
+}
+
 function clearHighlight(entries) {
   entries.forEach(({ object, original, highlight }) => {
     object.material = original;
     const materials = Array.isArray(highlight) ? highlight : [highlight];
-    materials.forEach(material => material.dispose());
+    materials.forEach(material => material?.dispose());
   });
   entries.length = 0;
 }
@@ -167,6 +183,7 @@ export default function RobotViewport({
   upAxis = 'z',
   highlightedLink = '',
   highlightedJoint = '',
+  isolatedJoint = '',
   onSelectLink,
 }) {
   const mountRef = useRef(null);
@@ -185,6 +202,7 @@ export default function RobotViewport({
   const gizmoGroupRef = useRef(null);
   const gizmoSceneRef = useRef(null);
   const highlightedMaterialsRef = useRef([]);
+  const fittedIsolationRef = useRef(null);
   const fittedSignalRef = useRef(-1);
   const fittedCameraRef = useRef(null);
   const rendererRef = useRef(null);
@@ -203,15 +221,15 @@ export default function RobotViewport({
     root.updateMatrixWorld(true);
     const bounds = new THREE.Box3();
     const meshBox = new THREE.Box3();
-    root.traverse(object => {
-      if (!object.isMesh || object.visible === false || !object.geometry) return;
+    root.traverseVisible(object => {
+      if (!object.isMesh || !object.geometry) return;
       if (!object.geometry.attributes?.position?.count) return;
       if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
       if (!object.geometry.boundingBox) return;
       meshBox.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld);
       bounds.union(meshBox);
     });
-    return bounds.isEmpty() ? new THREE.Box3().setFromObject(root) : bounds;
+    return bounds;
   };
   const [robotReady, setRobotReady] = useState(0);
   const [meshRevision, setMeshRevision] = useState(0);
@@ -417,7 +435,7 @@ export default function RobotViewport({
       pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
       robot.updateMatrixWorld(true);
       raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObject(robot, true).find(item => item.object.isMesh && item.object.visible);
+      const hit = raycaster.intersectObject(robot, true).find(item => item.object.isMesh && isVisibleInScene(item.object));
       let link = hit?.object;
       while (link && !link.isURDFLink) link = link.parent;
       if (link?.urdfName) notify(link.urdfName);
@@ -526,7 +544,6 @@ export default function RobotViewport({
       if (object) applyRenderMode(object, renderModeRef.current);
       scheduleRenderRef.current?.();
       if (loadedMeshes + failedMeshes >= expectedMeshCount) {
-        setMeshRevision(value => value + 1);
         requestAnimationFrame(() => {
           if (!disposed && isNewImport) applyFit();
         });
@@ -541,8 +558,10 @@ export default function RobotViewport({
           if (object) disposeObject(object);
           return;
         }
-        finishMesh(reference, assetPath, object, error);
+        // 网格挂到外观节点后再刷新选择，避免较晚到达的子网格保留原色。
         done(object, error);
+        finishMesh(reference, assetPath, object, error);
+        if (object && !error) setMeshRevision(value => value + 1);
       };
       const url = assetUrls.get(assetPath);
       if (!url) {
@@ -649,6 +668,7 @@ export default function RobotViewport({
         scene.remove(robot);
         disposeObject(robot);
         robotRef.current = null;
+        fittedIsolationRef.current = null;
         linkAxesRef.current.clear();
         scheduleRenderRef.current?.();
       }
@@ -656,11 +676,24 @@ export default function RobotViewport({
   }, [urdfText, urdfPath, assetPaths, assetIndex, assetUrls, expectedMeshCount, onLoad, onError, onMeshLoad, onMeshError, onMeshStatus, upAxis]);
 
   useEffect(() => {
-    linkAxesRef.current.forEach((helper, name) => {
-      helper.visible = showLinkFrames && linkFrameVisibility[name] !== false;
-    });
+    const robot = robotRef.current;
+    if (!robot) return;
+    const joint = renderedJoint(robot, isolatedJoint);
+    const endpoints = joint ? new Set([joint.parent, ...joint.children.filter(child => child.isURDFLink)]) : null;
+    for (const [name, link] of Object.entries(robot.links)) {
+      const visible = !endpoints || endpoints.has(link);
+      linkVisuals(link).forEach(visual => { visual.visible = visible; });
+      const axes = linkAxesRef.current.get(name);
+      if (axes) axes.visible = visible && showLinkFrames && linkFrameVisibility[name] !== false;
+    }
+
+    // 度量可见网格后对焦，试动期间保持用户的相机视角。
+    const fitted = fittedIsolationRef.current;
+    if (joint !== fitted && (joint || fitted)) {
+      if (robotFitRef.current?.() || !joint) fittedIsolationRef.current = joint;
+    }
     scheduleRenderRef.current?.();
-  }, [showLinkFrames, linkFrameVisibility, robotReady]);
+  }, [isolatedJoint, robotReady, meshRevision, showLinkFrames, linkFrameVisibility]);
 
   useEffect(() => {
     const robot = robotRef.current;
@@ -668,37 +701,31 @@ export default function RobotViewport({
     const entries = highlightedMaterialsRef.current;
     clearHighlight(entries);
     applyRenderMode(robot, renderMode);
+    const joint = renderedJoint(robot, highlightedJoint);
     const link = robot.links?.[highlightedLink];
-    scheduleRenderRef.current?.();
-    if (!link) return;
-
     const jointHighlight = theme === 'dark' ? JOINT_HIGHLIGHT_DARK : JOINT_HIGHLIGHT_LIGHT;
-    const highlight = highlightedJoint ? jointHighlight : LINK_HIGHLIGHT;
+    const highlight = joint ? jointHighlight : LINK_HIGHLIGHT;
     const selectionColor = new THREE.Color(highlight.color);
-    const highlightOwnLink = node => {
-      node.children.forEach(child => {
-        // A link object contains its downstream joints and links. Stop at
-        // those boundaries so selecting one link cannot color its children.
-        if (child.isURDFJoint || child.isURDFLink) return;
-        if (child.isMesh && child.material) {
-          const originalMaterial = child.material;
-          const cloneMaterial = Array.isArray(originalMaterial)
-            ? originalMaterial.map(material => material.clone())
-            : originalMaterial.clone();
-          const materials = Array.isArray(cloneMaterial) ? cloneMaterial : [cloneMaterial];
-          materials.forEach(material => {
-            material.color?.lerp(selectionColor, highlight.mix);
-            material.emissive?.set(highlight.emissive);
-            if ('emissiveIntensity' in material) material.emissiveIntensity = highlight.intensity;
-          });
-          entries.push({ object: child, original: originalMaterial, highlight: cloneMaterial });
-          child.material = cloneMaterial;
-        }
-        highlightOwnLink(child);
-      });
+    const highlightMesh = object => {
+      if (!object.isMesh || !object.material) return;
+      const original = object.material;
+      const clone = material => {
+        if (!material) return material;
+        const result = material.clone();
+        result.color?.lerp(selectionColor, highlight.mix);
+        result.emissive?.set(highlight.emissive);
+        if ('emissiveIntensity' in result) result.emissiveIntensity = highlight.intensity;
+        return result;
+      };
+      const tinted = Array.isArray(original) ? original.map(clone) : clone(original);
+      entries.push({ object, original, highlight: tinted });
+      object.material = tinted;
     };
-    highlightOwnLink(link);
-  }, [highlightedLink, highlightedJoint, robotReady, meshRevision, renderMode, theme]);
+    // 关节会带动整条下游支链，单选 Link 时只着色它自己的外观。
+    if (joint) joint.traverseVisible(highlightMesh);
+    else linkVisuals(link).forEach(visual => visual.traverseVisible(highlightMesh));
+    scheduleRenderRef.current?.();
+  }, [highlightedLink, highlightedJoint, isolatedJoint, robotReady, meshRevision, renderMode, theme]);
 
   useEffect(() => {
     const robot = robotRef.current;

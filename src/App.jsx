@@ -782,6 +782,8 @@ export default function App() {
   const [assetUrls, setAssetUrls] = useState(new Map());
   const [jointValues, setJointValues] = useState({});
   const [selectedJoint, setSelectedJoint] = useState('');
+  // 孤立仅影响当前视口，换文件后清除，不写入 URDF。
+  const [isolatedJointName, setIsolatedJointName] = useState('');
   const [renderMode, setRenderMode] = useState(() => readStored('urdf-inspector-render-mode', 'solid'));
   const [showGrid, setShowGrid] = useState(() => readStored('urdf-inspector-show-grid', 'true') !== 'false');
   const [showAxes, setShowAxes] = useState(() => readStored('urdf-inspector-show-axes', 'true') !== 'false');
@@ -986,6 +988,7 @@ export default function App() {
     activeWorkspaceRef.current = nextWorkspace;
     setAssetUrls(urls);
     setWorkspace(nextWorkspace);
+    setIsolatedJointName('');
     setPreviewModel(null);
     setFolderHint(metadata.showMissing ? new Set(parsed.unresolvedMeshes.map(mesh => mesh.reference)).size : 0);
     setUrdfText(text);
@@ -1106,6 +1109,7 @@ export default function App() {
       setMeshStatus(null);
       setJointValues({});
       setSelectedJoint('');
+      setIsolatedJointName('');
       setDirty(false);
       setPreviewModel(model);
       setNotice('');
@@ -1297,6 +1301,7 @@ export default function App() {
     }
   }, [applyEditedXml, report, syncCommittedJoint, urdfText]);
   const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
+  const isolatedJoint = isolatedJointName && report?.joints.find(joint => joint.name === isolatedJointName);
   const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
   const metrics = useMemo(() => report ? { links: report.links.length, joints: report.joints.length, mass: report.massTotal, errors: report.issues.filter(issue => issue.severity === 'error').length, warnings: report.issues.filter(issue => issue.severity === 'warning').length } : null, [report]);
   const sceneFile = previewModel ? previewModel.name : workspace?.fileName || '';
@@ -1373,18 +1378,29 @@ export default function App() {
     setInspectorView('properties');
     setSidebarTab('links');
     setExpandedLink(name);
+    if (isolatedJoint && name !== isolatedJoint.parent && name !== isolatedJoint.child) setIsolatedJointName('');
     setSelectedJoint(report?.joints.find(joint => joint.child === name)?.name || '');
     if (focusHeading) revealInspector(true);
   }
 
   function selectJoint(name, focusHeading = false) {
-    if ((sidebarTab !== 'joints' || currentJoint?.name !== name) && !leavePropertyDraft()) return;
+    if ((sidebarTab !== 'joints' || currentJoint?.name !== name) && !leavePropertyDraft()) return false;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('joints');
     setSelectedJoint(name);
     setExpandedLink('');
+    if (isolatedJointName !== name) setIsolatedJointName('');
     if (focusHeading) revealInspector(true);
+    return true;
+  }
+
+  function toggleJointIsolation(name) {
+    if (isolatedJointName === name) {
+      setIsolatedJointName('');
+    } else if (selectJoint(name)) {
+      setIsolatedJointName(name);
+    }
   }
 
   function resolveIssueTarget(issue) {
@@ -1452,7 +1468,8 @@ export default function App() {
 
       <main className={'inspection-grid' + (showTree ? ' has-tree' : '') + (showInspector ? ' has-inspector' : '')}>
         {showTree && <aside id="inspection-tree-pane" className="inspection-structure" aria-label="模型结构">
-          <SceneTree key={workspace?.id} report={report} selectedLink={expandedLink} selectedJoint={expandedLink ? '' : selectedJoint} onLink={name => selectLink(name, true)} onJoint={name => selectJoint(name, true)} />
+          <SceneTree key={workspace?.id} report={report} selectedLink={expandedLink} selectedJoint={expandedLink ? '' : selectedJoint}
+            isolatedJoint={isolatedJoint?.name} onIsolateJoint={toggleJointIsolation} onLink={name => selectLink(name, true)} onJoint={name => selectJoint(name, true)} />
         </aside>}
         {showTree && <PaneDivider side="left" targetId="inspection-tree-pane" label="拖动调整模型结构与视窗宽度" />}
 
@@ -1488,7 +1505,7 @@ export default function App() {
               onError={showWelcome ? undefined : handleViewportError} expectedMeshCount={expectedMeshCount}
               onMeshLoad={showWelcome ? undefined : handleMeshLoad} onMeshError={showWelcome ? undefined : handleMeshError} onMeshStatus={showWelcome ? undefined : handleMeshStatus}
               showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={selectedLink}
-              highlightedJoint={inspectorView === 'properties' && sidebarTab === 'joints' ? currentJoint?.name : ''} onSelectLink={showWelcome ? undefined : selectLink} />
+              highlightedJoint={expandedLink ? '' : currentJoint?.name} isolatedJoint={isolatedJoint?.name} onSelectLink={showWelcome ? undefined : selectLink} />
             {/* 工具列在视口之内，全屏时仍能选择显示模式或退出。 */}
             {currentName && <div className="inspection-viewport-tools" role="group" aria-label="模型视图工具">
               <select aria-label="模型渲染方式" value={renderMode} onChange={event => setRenderMode(event.target.value)}>
@@ -1506,6 +1523,10 @@ export default function App() {
               </details>
             </div>}
             {currentName && showAxes && <span className="inspection-axis-caption">{rootCaption} · Z 向上</span>}
+            {isolatedJoint && <div className="inspection-isolation">
+              <span role="status" title={isolatedJoint.name}>孤立 · {isolatedJoint.name}</span>
+              <button type="button" className="inspection-button" onClick={() => setIsolatedJointName('')}>显示全部</button>
+            </div>}
             {showWelcome && <div className="inspection-welcome viewport-empty">
               <div className="inspection-welcome-content">
                 <h1>打开模型</h1>

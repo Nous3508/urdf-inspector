@@ -115,6 +115,8 @@
   cursor: pointer;
 }
 .inspection-menu :is(button, label):hover { background: var(--wb-raised); }
+/* 菜单固定在窗口内，避免被结构树的滚动边界裁掉。 */
+.inspection-tree-menu { position: fixed; inset: auto; z-index: 22; min-width: 128px; }
 .inspection-shell input[type='checkbox'], .inspection-shell input[type='range'] { accent-color: var(--wb-accent); }
 .inspection-menu label input { margin: 0; }
 .alert-count { padding: 0 4px; border-radius: 2px; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -240,6 +242,23 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .inspection-viewport-tools select { min-height: 30px; padding: 2px 7px; color: var(--wb-ink); background: var(--wb-raised); border: 1px solid var(--wb-rule); border-radius: var(--wb-radius-control); }
 .inspection-viewport-tools .inspection-icon { min-height: 32px; width: 32px; }
 .inspection-axis-caption { position: absolute; bottom: 9px; left: 14px; color: var(--wb-muted); font-size: 11px; pointer-events: none; }
+/* 退出入口固定在视口，结构树折叠时仍可恢复整个模型。 */
+.inspection-isolation {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 88px);
+  padding: 3px 4px 3px 9px;
+  border: 1px solid var(--wb-edge);
+  border-radius: var(--wb-radius-surface);
+  background: var(--wb-panel);
+}
+.inspection-isolation span { overflow: hidden; color: var(--wb-muted); text-overflow: ellipsis; white-space: nowrap; }
+.inspection-isolation .inspection-button { flex: none; min-height: 28px; }
 /* 样例用现有 WebGL 画布绘制，占用操作区旁的空间。窄窗中画布移到操作区下方。 */
 .inspection-viewport.is-welcome > .viewport-shell { inset: 8% 5% 9% 39%; pointer-events: none; }
 .inspection-shell .inspection-welcome {

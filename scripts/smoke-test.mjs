@@ -164,6 +164,16 @@ try {
   await waitFor("document.querySelector('.inspection-object h2')?.innerText === 'joint_1'");
   console.log('PASS 右栏：默认展开、Link 草稿可取消、父关节切换与预览');
 
+  // Link 行的右键入口关联传入关节，孤立与恢复都不会提交参数。
+  await evaluate("document.querySelector('.structure-object[title=link_2]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 110, clientY: 210 }))");
+  await waitFor("document.querySelector('.inspection-tree-menu [role=menuitem]')?.innerText === '孤立显示'");
+  await evaluate("document.querySelector('.inspection-tree-menu [role=menuitem]').click()");
+  await waitFor("document.querySelector('.inspection-isolation span')?.title === 'joint_2'");
+  assert(!await evaluate("!!document.querySelector('.header-export')"), '孤立显示不应创建修改');
+  await evaluate("document.querySelector('.inspection-isolation button').click()");
+  await waitFor("!document.querySelector('.inspection-isolation')");
+  console.log('PASS 结构树：右键孤立对应关节并恢复完整视图');
+
   const documentNode = await send('DOM.getDocument', { depth: -1 });
   const inputNode = await send('DOM.querySelector', { nodeId: documentNode.result.root.nodeId, selector: 'input[type=file]' });
   assert(inputNode.result?.nodeId, '找不到导入 input 的 DOM 节点');

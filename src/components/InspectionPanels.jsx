@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleDot, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { defaultJointRange, formatJointValue } from '../lib/urdf';
 
@@ -129,14 +129,18 @@ function buildTree(links, joints, folded) {
   }
   const roots = links.filter(link => !incoming.has(link.name)).map(link => link.name);
   const rows = [];
+  const reachableJoints = new Set();
   const seen = new Set();
 
-  function visit(root) {
+  function visit(root, connected) {
     const stack = [{ name: root, depth: 0, hidden: false }];
     while (stack.length) {
       const { name, edge, depth, hidden } = stack.pop();
       // 关节是树的一条边。环或多个父关节仍可检查，每个 Link 只展开一次。
-      if (edge && !hidden) rows.push({ ...edge, depth });
+      if (edge) {
+        if (!hidden) rows.push({ ...edge, depth });
+        if (connected && !seen.has(name)) reachableJoints.add(edge.joint.name);
+      }
       if (seen.has(name)) continue;
       seen.add(name);
       const descendants = children.get(name) || [];
@@ -153,10 +157,10 @@ function buildTree(links, joints, folded) {
     }
   }
 
-  for (const root of roots) visit(root);
-  for (const name of names) visit(name);
+  for (const root of roots) visit(root, true);
+  for (const name of names) visit(name, false);
   // 端点缺失的关节仍可选中，便于从结构树定位有效性问题。
-  return rows.concat(detached);
+  return { rows: rows.concat(detached), reachableJoints };
 }
 
 function StructureName({ name }) {
@@ -168,15 +172,78 @@ function StructureName({ name }) {
   </span>;
 }
 
-export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint }) {
+export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, onLink, onJoint, onIsolateJoint }) {
   const [query, setQuery] = useState('');
   const [folded, setFolded] = useState(() => new Set());
+  const [contextMenu, setContextMenu] = useState(null);
+  const menuRef = useRef(null);
   const filter = query.trim().toLocaleLowerCase();
   const matches = value => value.toLocaleLowerCase().includes(filter);
-  const rows = useMemo(() => buildTree(report.links, report.joints, filter ? new Set() : folded), [report.links, report.joints, filter, folded]);
+  const { rows, reachableJoints } = useMemo(() => buildTree(report.links, report.joints, filter ? new Set() : folded), [report.links, report.joints, filter, folded]);
   const visibleRows = rows.filter(row => row.joint
     ? [row.joint.name, row.joint.parent, row.joint.child].some(matches)
     : matches(row.name));
+  const jointsByChild = useMemo(() => {
+    const incoming = new Map();
+    for (const joint of report.joints) {
+      if (joint.name && reachableJoints.has(joint.name) && !incoming.has(joint.child)) {
+        incoming.set(joint.child, joint.name);
+      }
+    }
+    return incoming;
+  }, [reachableJoints, report.joints]);
+
+  useLayoutEffect(() => {
+    if (!contextMenu) return undefined;
+    const menu = menuRef.current;
+    // 靠近窗口边缘时将菜单移回可见区域，键盘打开时也用同样的定位逻辑。
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(contextMenu.x, window.innerWidth - width - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(contextMenu.y, window.innerHeight - height - 4)) + 'px';
+    menu.querySelector('button').focus({ preventScroll: true });
+    const dismiss = event => {
+      if (!menu.contains(event.target)) setContextMenu(null);
+    };
+    const close = () => setContextMenu(null);
+    document.addEventListener('pointerdown', dismiss, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [contextMenu]);
+
+  function menuProps(name) {
+    if (!name) return {};
+    return {
+      'aria-haspopup': 'menu',
+      onContextMenu: event => {
+        event.preventDefault();
+        const trigger = event.currentTarget;
+        const rect = trigger.getBoundingClientRect();
+        const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+        setContextMenu({
+          name, trigger,
+          x: fromKeyboard ? rect.left : event.clientX,
+          y: fromKeyboard ? rect.bottom : event.clientY,
+        });
+      },
+      onKeyDown: event => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        const trigger = event.currentTarget;
+        const rect = trigger.getBoundingClientRect();
+        setContextMenu({ name, trigger, x: rect.left, y: rect.bottom });
+      },
+    };
+  }
+
+  function closeContextMenu() {
+    setContextMenu(null);
+    contextMenu.trigger.focus({ preventScroll: true });
+  }
 
   function toggle(name) {
     setFolded(previous => {
@@ -205,7 +272,8 @@ export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint
           return (
             <div className={'structure-row joint-row' + (active ? ' is-selected' : '')} key={'joint-' + row.index} style={depth}>
               <span className="tree-disclosure" aria-hidden="true" />
-              <button className="structure-object" type="button" aria-pressed={active} onClick={() => onJoint(joint.name)} title={joint.name}>
+              <button className="structure-object" type="button" aria-pressed={active} onClick={() => onJoint(joint.name)} title={joint.name}
+                {...menuProps(reachableJoints.has(joint.name) ? joint.name : '')}>
                 <SlidersHorizontal size={14} /><StructureName name={joint.name || '未命名关节'} />
               </button>
             </div>
@@ -219,13 +287,31 @@ export function SceneTree({ report, selectedLink, selectedJoint, onLink, onJoint
                 {folded.has(row.name) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
               </button>
             ) : <span className="tree-disclosure" aria-hidden="true" />}
-            <button className="structure-object" type="button" aria-pressed={active} onClick={() => onLink(row.name)} title={row.name}>
+            <button className="structure-object" type="button" aria-pressed={active} onClick={() => onLink(row.name)} title={row.name}
+              {...menuProps(jointsByChild.get(row.name))}>
               <Box size={15} /><StructureName name={row.name || '未命名 Link'} />
             </button>
           </div>
         );
       })}
     </div>
+    {contextMenu && <div
+      className="inspection-menu inspection-tree-menu"
+      role="menu"
+      aria-label="关节显示"
+      ref={menuRef}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setContextMenu(null); }}
+      onKeyDown={event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        closeContextMenu();
+      }}
+    >
+      <button type="button" role="menuitem" onClick={() => {
+        closeContextMenu();
+        onIsolateJoint(contextMenu.name);
+      }}>{contextMenu.name === isolatedJoint ? '显示全部' : '孤立显示'}</button>
+    </div>}
   </>;
 }
 
