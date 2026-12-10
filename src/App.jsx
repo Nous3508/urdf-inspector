@@ -10,20 +10,7 @@ import { loadModelFile, MODEL_EXTENSIONS } from './lib/model-file';
 import { defaultJointRange, parseUrdf, createAssetIndex, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, rotateJointLocalX } from './lib/urdf';
 import { TABLE_SCHEMA, normalizePlan } from './lib/ai-plan';
 import JSZip from 'jszip';
-
-const DEMO_URDF = `<?xml version="1.0"?>
-<robot name="URDF Inspector Demo">
-  <link name="base_link"><inertial><mass value="2.4"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.04"/></inertial><visual><geometry><box size="0.4 0.4 0.18"/></geometry><material name="base"><color rgba="0.29 0.33 0.34 1"/></material></visual></link>
-  <link name="link_1"><inertial><mass value="1.1"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial><visual><geometry><cylinder radius="0.09" length="0.7"/></geometry><material name="steel"><color rgba="0.48 0.52 0.54 1"/></material></visual></link>
-  <link name="link_2"><inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial><visual><geometry><box size="0.65 0.16 0.16"/></geometry><material name="arm"><color rgba="0.70 0.73 0.72 1"/></material></visual></link>
-  <link name="tool"><inertial><mass value="0.25"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial><visual><geometry><box size="0.22 0.22 0.22"/></geometry><material name="tool"><color rgba="0.53 0.35 0.22 1"/></material></visual></link>
-  <joint name="joint_1" type="revolute"><parent link="base_link"/><child link="link_1"/><origin xyz="0 0 0.09"/><axis xyz="0 0 1"/><limit lower="-3.14" upper="3.14" effort="10" velocity="2"/></joint>
-  <joint name="joint_2" type="revolute"><parent link="link_1"/><child link="link_2"/><origin xyz="0 0 0.35"/><axis xyz="0 1 0"/><limit lower="-1.57" upper="1.57" effort="10" velocity="2"/></joint>
-  <joint name="joint_3" type="prismatic"><parent link="link_2"/><child link="tool"/><origin xyz="0.44 0 0"/><axis xyz="1 0 0"/><limit lower="0" upper="0.2" effort="10" velocity="0.1"/></joint>
-</robot>`;
-
-// 启动页只展示内置模型的一组姿态，不创建工作区或改变演示的初始角度。
-const START_POSE = { joint_1: 0.45, joint_2: -0.52, joint_3: 0.12 };
+import { DEMO_URDF, START_POSE } from './lib/demo-robot';
 
 // 设置页和视口共用渲染选项，保存的模式值一致。
 const RENDER_MODES = [
@@ -1501,10 +1488,10 @@ export default function App() {
             {/* 启动版样例共用渲染器，模型状态和选择事件只交给已打开的文件。 */}
             <RobotViewport urdfText={showWelcome ? DEMO_URDF : urdfText} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
               jointValues={showWelcome ? START_POSE : jointValues} renderMode={showWelcome ? 'edges' : renderMode}
-              showGrid={showWelcome || showGrid} showAxes={!showWelcome && showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
+              showcase={showWelcome} showGrid={showWelcome || showGrid} showAxes={!showWelcome && showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
               onError={showWelcome ? undefined : handleViewportError} expectedMeshCount={expectedMeshCount}
               onMeshLoad={showWelcome ? undefined : handleMeshLoad} onMeshError={showWelcome ? undefined : handleMeshError} onMeshStatus={showWelcome ? undefined : handleMeshStatus}
-              showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={selectedLink}
+              showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={showWelcome ? '' : selectedLink}
               highlightedJoint={expandedLink ? '' : currentJoint?.name} isolatedJoint={isolatedJoint?.name} onSelectLink={showWelcome ? undefined : selectLink} />
             {/* 工具列在视口之内，全屏时仍能选择显示模式或退出。 */}
             {currentName && <div className="inspection-viewport-tools" role="group" aria-label="模型视图工具">
@@ -1530,14 +1517,14 @@ export default function App() {
             {showWelcome && <div className="inspection-welcome viewport-empty">
               <div className="inspection-welcome-content">
                 <h1>打开模型</h1>
-                <p>可将 URDF、ZIP 或三维模型拖到此处。</p>
+                <p>拖入 URDF、ZIP 或三维模型文件。</p>
                 <div className="inspection-welcome-actions">
-                  <button type="button" className="inspection-button inspection-primary" onClick={() => inputRef.current?.click()}><FolderOpen size={17} /> 打开文件</button>
-                  <button type="button" className="inspection-button" onClick={loadDemo}>加载演示模型</button>
+                  <button type="button" className="inspection-button welcome-open" onClick={() => inputRef.current?.click()}><FolderOpen size={17} />打开文件</button>
+                  <button type="button" className="inspection-button welcome-demo" onClick={loadDemo}><Play size={15} />加载演示模型</button>
                 </div>
-                <button type="button" className="inspection-text-button" onClick={() => folderInputRef.current?.click()}>打开 URDF 文件夹…</button>
+                <button type="button" className="inspection-text-button welcome-folder" onClick={() => folderInputRef.current?.click()}>打开 URDF 文件夹<ChevronRight size={14} /></button>
               </div>
-              <p className="inspection-welcome-caption">内置演示模型</p>
+              <p className="inspection-welcome-caption"><span>内置三轴机械臂</span><span>拖动旋转 · 滚轮缩放</span></p>
             </div>}
             {previewStatus && <div className="inspection-viewport-message" role="status"><RefreshCw className="spin" size={18} /><span>{previewStatus}</span></div>}
             {previewError && <div className="inspection-viewport-message is-error" role="alert"><div><strong>无法打开模型</strong><p>{previewError}</p></div><button type="button" className="inspection-icon" aria-label="关闭错误" onClick={() => setPreviewError('')}><X size={16} /></button></div>}

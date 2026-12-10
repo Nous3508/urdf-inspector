@@ -259,32 +259,71 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 }
 .inspection-isolation span { overflow: hidden; color: var(--wb-muted); text-overflow: ellipsis; white-space: nowrap; }
 .inspection-isolation .inspection-button { flex: none; min-height: 28px; }
-/* 样例用现有 WebGL 画布绘制，占用操作区旁的空间。窄窗中画布移到操作区下方。 */
-.inspection-viewport.is-welcome > .viewport-shell { inset: 8% 5% 9% 39%; pointer-events: none; }
+/* 启动展示铺满工作区。应用工具栏和状态栏沿用用户选择的主题。 */
+.inspection-workspace:has(> .is-welcome) { padding: 0; }
+.inspection-shell .inspection-workspace > .inspection-viewport.is-welcome {
+  --welcome-accent: #83e1ed;
+  --welcome-muted: #a4b4c7;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse at 70% 45%, #263d51 0%, #152331 38%, #0f151f 72%);
+}
+.inspection-viewport.is-welcome > .viewport-shell {
+  inset: 3% 1.5% 3% 30%;
+  mask-image: radial-gradient(ellipse 73% 76% at 50% 50%, #000 55%, transparent 94%);
+}
+.inspection-viewport.is-welcome .viewport-canvas { cursor: grab; }
+.inspection-viewport.is-welcome .viewport-canvas:active { cursor: grabbing; }
 .inspection-shell .inspection-welcome {
   align-items: flex-start;
   justify-content: center;
-  padding: 0 clamp(20px, 7vw, 120px);
+  padding: 0 clamp(24px, 7vw, 128px);
   text-align: left;
   background: none;
 }
-.inspection-welcome-content { display: flex; align-items: flex-start; flex-direction: column; gap: 13px; max-width: 34%; }
-.inspection-shell .inspection-welcome h1 { font-size: clamp(29px, 4vw, 56px); font-weight: 670; line-height: 1.1; letter-spacing: -.035em; }
-.inspection-shell .inspection-welcome p { margin: 0; color: var(--wb-muted); font-size: 14px; }
-.inspection-welcome-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
-.inspection-welcome-actions .inspection-button { min-height: 37px; padding: 0 12px; }
+.inspection-welcome-content { display: flex; align-items: flex-start; flex-direction: column; gap: 16px; width: min(40%, 412px); }
+.inspection-shell .inspection-welcome h1 {
+  color: #f5f9fd;
+  font: 650 clamp(34px, 4.35vw, 65px)/1.08 "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  letter-spacing: -.048em;
+}
+.inspection-shell .inspection-welcome p { margin: 0; color: var(--welcome-muted); font-size: 15px; }
+.inspection-welcome-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
+.inspection-welcome-actions .inspection-button { min-height: 42px; padding: 0 14px; }
+.inspection-welcome-actions .welcome-open { color: #12242d; background: var(--welcome-accent); border-color: var(--welcome-accent); }
+.inspection-welcome-actions .welcome-open:hover { color: #12242d; background: #b0f0f8; border-color: #b0f0f8; }
+.inspection-welcome-actions .welcome-demo { color: #eaf4fb; background: #172431; border-color: #475b6e; }
+.inspection-welcome-actions .welcome-demo:hover { color: #fff; background: #24394a; border-color: #7693a7; }
+.inspection-welcome .welcome-folder { margin-top: -5px; padding-inline: 0; color: #aec6d7; }
+.inspection-welcome :is(button, a):focus-visible { outline-color: var(--welcome-accent); }
 .inspection-shell .inspection-welcome .inspection-welcome-caption {
   position: absolute;
-  right: clamp(15px, 5vw, 80px);
-  bottom: 7%;
+  right: clamp(18px, 4.1vw, 72px);
+  bottom: clamp(20px, 5.3vh, 52px);
+  display: grid;
+  gap: 4px;
+  text-align: right;
+  color: var(--welcome-muted);
   font-size: 12px;
   pointer-events: none;
 }
-@media (max-width: 735px), (max-height: 490px) {
-  .inspection-shell .inspection-welcome { justify-content: flex-start; padding: 26px 17px; }
-  .inspection-welcome-content { max-width: 100%; gap: 8px; }
-  .inspection-viewport.is-welcome > .viewport-shell { inset: 197px 3% 28px; }
-  .inspection-shell .inspection-welcome .inspection-welcome-caption { right: 13px; bottom: 12px; }
+.inspection-welcome-caption span:first-child { color: #e6f2fa; font-size: 13px; font-weight: 650; }
+@media (max-width: 735px) {
+  .inspection-shell .inspection-workspace > .inspection-viewport.is-welcome { min-height: 339px; background: radial-gradient(ellipse at 50% 64%, #263d51, #0f151f 77%); }
+  .inspection-shell .inspection-welcome { justify-content: flex-start; padding: 25px 18px; }
+  .inspection-welcome-content { width: 100%; gap: 9px; }
+  .inspection-welcome-actions { margin-top: 3px; gap: 6px; }
+  .inspection-welcome-actions .inspection-button { min-height: 37px; padding: 0 9px; }
+  .inspection-viewport.is-welcome > .viewport-shell { inset: 170px 0 18px; }
+  .inspection-shell .inspection-welcome .inspection-welcome-caption { right: 14px; bottom: 13px; gap: 2px; }
+}
+@keyframes startup-model-reveal {
+  from { opacity: .15; transform: translateY(8px) scale(.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inspection-viewport.is-welcome > .viewport-shell { animation: startup-model-reveal 520ms ease-out; }
 }
 .inspection-viewport-message, .inspection-drop {
   position: absolute;

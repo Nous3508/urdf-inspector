@@ -127,13 +127,14 @@ function clearHighlight(entries) {
   entries.length = 0;
 }
 
-function frameBounds(bounds, camera, orbit) {
+function frameBounds(bounds, camera, orbit, showcase = false) {
   const center = bounds.getCenter(new THREE.Vector3());
   const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.01);
   const verticalFov = THREE.MathUtils.degToRad(camera.fov);
   const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * (camera.aspect || 1));
-  const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.12;
-  const direction = new THREE.Vector3(0.7, 1, 0.62).normalize();
+  // 启动展示留出较少对焦边距，让零件细节在入口页清晰可见。
+  const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * (showcase ? 0.94 : 1.12);
+  const direction = new THREE.Vector3(0.7, 1, showcase ? 0.48 : 0.62).normalize();
   camera.up.set(0, 0, 1);
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.near = Math.max(radius / 1000, 0.0001);
@@ -170,6 +171,7 @@ export default function RobotViewport({
   showAxes,
   resetSignal,
   fitSignal = 0,
+  showcase = false,
   onLoad,
   onError,
   expectedMeshCount = 0,
@@ -193,6 +195,7 @@ export default function RobotViewport({
   const previewFitRef = useRef(null);
   const robotFitRef = useRef(null);
   const userInteractedRef = useRef(false);
+  const showcaseRef = useRef(showcase);
   const orbitRef = useRef(null);
   const cameraRef = useRef(null);
   const scheduleRenderRef = useRef(null);
@@ -215,6 +218,10 @@ export default function RobotViewport({
   useEffect(() => {
     renderModeRef.current = renderMode;
   }, [renderMode]);
+
+  useEffect(() => {
+    showcaseRef.current = showcase;
+  }, [showcase]);
 
   const measureRobotBounds = root => {
     // 只统计可见网格的几何包围盒，避免把坐标轴、辅助线或空对象算进去。
@@ -403,6 +410,7 @@ export default function RobotViewport({
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
+      if (showcaseRef.current && !userInteractedRef.current) robotFitRef.current?.();
       scheduleRender();
     };
     const resizeObserver = new ResizeObserver(resize);
@@ -481,21 +489,29 @@ export default function RobotViewport({
         // GridHelper bakes dark teal vertex colors; turn them off so the grid can
         // follow the theme instead of staying dark in light mode.
         material.vertexColors = false;
-        material.color?.set(isLight ? '#6B756F' : '#838D85');
-        material.opacity = isLight ? 0.19 : 0.14;
+        material.color?.set(showcase ? '#5196b5' : isLight ? '#6B756F' : '#838D85');
+        material.opacity = showcase ? 0.24 : isLight ? 0.19 : 0.14;
         material.needsUpdate = true;
       });
     }
+    // 启动预览使用冷色轮廓光。打开文件后恢复检查模型使用的中性照明。
     const ambient = scene.getObjectByName('helper-ambient');
-    if (ambient) ambient.intensity = isLight ? 1.35 : 1.65;
+    if (ambient) {
+      ambient.color.set(showcase ? '#c0d4ed' : '#e6f1f5');
+      ambient.intensity = showcase ? 1.25 : isLight ? 1.35 : 1.65;
+    }
     const key = scene.getObjectByName('helper-key');
-    if (key) key.intensity = isLight ? 2.2 : 2.35;
+    if (key) key.intensity = showcase ? 2.65 : isLight ? 2.2 : 2.35;
     const rim = scene.getObjectByName('helper-rim');
-    if (rim) rim.intensity = isLight ? 0.38 : 0.58;
+    if (rim) {
+      rim.position.set(...(showcase ? [-1.5, -1.2, 1.8] : [-3, 2, -2]));
+      rim.color.set(showcase ? '#57e3ff' : '#EFF3ED');
+      rim.intensity = showcase ? 8 : isLight ? 0.38 : 0.58;
+    }
     const floor = scene.getObjectByName('helper-floor');
-    if (floor?.material) floor.material.opacity = isLight ? 0.1 : 0.22;
+    if (floor?.material) floor.material.opacity = showcase ? 0.3 : isLight ? 0.1 : 0.22;
     scheduleRenderRef.current?.();
-  }, [theme]);
+  }, [theme, showcase]);
 
   useEffect(() => {
     if (gizmoGroupRef.current) gizmoGroupRef.current.quaternion.identity();
@@ -598,13 +614,13 @@ export default function RobotViewport({
       if (!robot || !camera || !orbit) return false;
       const bounds = measureRobotBounds(robot);
       if (bounds.isEmpty()) return false;
-      const radius = frameBounds(bounds, camera, orbit);
+      const radius = frameBounds(bounds, camera, orbit, showcase);
       linkAxesRef.current.forEach(helper => helper.scale.setScalar(Math.max(radius * 0.12, 0.02)));
       scheduleRenderRef.current?.();
       return true;
     };
 
-    const isNewImport = fittedSignalRef.current !== fitSignal || fittedCameraRef.current !== cameraRef.current;
+    const isNewImport = showcase || fittedSignalRef.current !== fitSignal || fittedCameraRef.current !== cameraRef.current;
     if (isNewImport) userInteractedRef.current = false;
     const fitTimers = [];
     const applyFit = () => {
@@ -644,7 +660,7 @@ export default function RobotViewport({
     });
     scene.add(robot);
     applyRenderMode(robot, renderModeRef.current);
-    if (isNewImport) {
+    if (isNewImport && !showcase) {
       // expectedMeshCount 有时拿不到（例如 XACRO 或路径没被计入），
       // 先延迟一次对焦；网格晚到时还有一次 1.2 秒后的兜底。
       if (expectedMeshCount === 0) fitTimers.push(setTimeout(applyFit, 250));
@@ -658,6 +674,7 @@ export default function RobotViewport({
       });
     };
     syncValues();
+    if (showcase) applyFit();
     scheduleRenderRef.current?.();
     return () => {
       disposed = true;
@@ -673,7 +690,7 @@ export default function RobotViewport({
         scheduleRenderRef.current?.();
       }
     };
-  }, [urdfText, urdfPath, assetPaths, assetIndex, assetUrls, expectedMeshCount, onLoad, onError, onMeshLoad, onMeshError, onMeshStatus, upAxis]);
+  }, [urdfText, showcase, urdfPath, assetPaths, assetIndex, assetUrls, expectedMeshCount, onLoad, onError, onMeshLoad, onMeshError, onMeshStatus, upAxis]);
 
   useEffect(() => {
     const robot = robotRef.current;

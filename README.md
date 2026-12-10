@@ -26,7 +26,7 @@ Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。带 `872
 
 ![浅色工作台，显示三维模型、结构树和 Link 属性](docs/images/v2-workbench.png)
 
-启动页提供本地文件、文件夹和内置演示三个入口。[查看启动页](docs/images/v2-start.png)
+启动页可拖动三轴机械臂旋转、用滚轮缩放。可打开本地文件或文件夹，也可加载同一台机械臂查看并试动关节。[查看启动页](docs/images/v2-start.png)
 
 ## 工作台操作
 
