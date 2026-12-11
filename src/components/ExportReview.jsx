@@ -52,8 +52,8 @@ export default function ExportReview({ original, current, onConfirm, onClose }) 
             <tbody>{fields.map(({ label, before, after }) => (
               <tr key={label}>
                 <th scope="row">{label}</th>
-                <td><span className="inspection-export-mobile-label" aria-hidden="true">修改前</span>{before}</td>
-                <td><span className="inspection-export-mobile-label" aria-hidden="true">修改后</span>{after}</td>
+                <td>{before}</td>
+                <td>{after}</td>
               </tr>
             ))}</tbody>
           </table>

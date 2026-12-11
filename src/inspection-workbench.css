@@ -672,18 +672,6 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
 .inspection-export-object td:last-child { color: var(--wb-accent); font-weight: 630; }
 .inspection-export-actions { justify-content: flex-end; border-top: 1px solid var(--wb-rule); padding-top: 10px; }
 
-/* 窄窗让参数占一行，完整的前后值仍可并排对照。 */
-.inspection-export-mobile-label { display: none; }
-@media (max-width: 480px) {
-  .inspection-export-review[open] { padding: 12px; }
-  .inspection-export-object table, .inspection-export-object tbody { display: block; }
-  .inspection-export-object thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .inspection-export-object tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--wb-rule); }
-  .inspection-export-object tbody :is(th, td) { border: 0; padding: 4px 7px; }
-  .inspection-export-object tbody th:first-child { grid-column: 1 / -1; width: auto; color: var(--wb-ink); }
-  .inspection-export-mobile-label { display: block; margin-bottom: 2px; font: 11px sans-serif; color: var(--wb-muted); }
-}
-
 .inspection-related .inspection-related-object { display: grid; gap: 1px; }
 .inspection-related-object small { color: var(--wb-muted); font-size: 11px; }
 
