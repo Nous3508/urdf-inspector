@@ -159,13 +159,30 @@ try {
   await evaluate("document.querySelector('.inspection-editor-actions button[type=button]').click()");
   await waitFor("!document.querySelector('.inspection-footer')?.innerText.includes('有未应用参数')");
 
-  await evaluate("document.querySelector('.inspection-related').click()");
+  // 模拟属性栏的延迟对焦恰好发生在用户打开结构树菜单之后。
+  await evaluate(`(() => {
+    const request = window.requestAnimationFrame;
+    const pending = [];
+    window.requestAnimationFrame = callback => pending.push(callback);
+    try {
+      document.querySelector('.inspection-related').click();
+    } finally {
+      window.requestAnimationFrame = request;
+    }
+    window.pendingInspectorFrames = pending;
+  })()`);
   await waitFor("!!document.querySelector('.inspection-motion') && !!document.querySelector('.inspection-editor select')");
   await waitFor("document.querySelector('.inspection-object h2')?.innerText === 'joint_1'");
   console.log('PASS 右栏：默认展开、Link 草稿可取消、父关节切换与预览');
 
   // Link 行的右键入口关联传入关节，孤立与恢复都不会提交参数。
   await evaluate("document.querySelector('.structure-object[title=link_2]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 110, clientY: 210 }))");
+  await waitFor("document.querySelector('.inspection-tree-menu [role=menuitem]')?.innerText === '孤立显示'");
+  await evaluate(`(() => {
+    const pending = window.pendingInspectorFrames;
+    delete window.pendingInspectorFrames;
+    pending.forEach(callback => callback(performance.now()));
+  })()`);
   await waitFor("document.querySelector('.inspection-tree-menu [role=menuitem]')?.innerText === '孤立显示'");
   await evaluate("document.querySelector('.inspection-tree-menu [role=menuitem]').click()");
   await waitFor("document.querySelector('.inspection-isolation span')?.title === 'joint_2'");

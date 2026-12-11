@@ -489,15 +489,15 @@ export default function RobotViewport({
         // GridHelper bakes dark teal vertex colors; turn them off so the grid can
         // follow the theme instead of staying dark in light mode.
         material.vertexColors = false;
-        material.color?.set(showcase ? '#5196b5' : isLight ? '#6B756F' : '#838D85');
+        material.color?.set(showcase ? '#6294a8' : isLight ? '#6B756F' : '#838D85');
         material.opacity = showcase ? 0.24 : isLight ? 0.19 : 0.14;
         material.needsUpdate = true;
       });
     }
-    // 启动预览使用冷色轮廓光。打开文件后恢复检查模型使用的中性照明。
+    // 启动预览使用较柔和的轮廓光。打开文件后恢复检查模型使用的中性照明。
     const ambient = scene.getObjectByName('helper-ambient');
     if (ambient) {
-      ambient.color.set(showcase ? '#c0d4ed' : '#e6f1f5');
+      ambient.color.set(showcase ? '#d0d8df' : '#e6f1f5');
       ambient.intensity = showcase ? 1.25 : isLight ? 1.35 : 1.65;
     }
     const key = scene.getObjectByName('helper-key');
@@ -505,7 +505,7 @@ export default function RobotViewport({
     const rim = scene.getObjectByName('helper-rim');
     if (rim) {
       rim.position.set(...(showcase ? [-1.5, -1.2, 1.8] : [-3, 2, -2]));
-      rim.color.set(showcase ? '#57e3ff' : '#EFF3ED');
+      rim.color.set(showcase ? '#80dce9' : '#EFF3ED');
       rim.intensity = showcase ? 8 : isLight ? 0.38 : 0.58;
     }
     const floor = scene.getObjectByName('helper-floor');

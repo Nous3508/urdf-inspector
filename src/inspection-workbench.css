@@ -262,12 +262,12 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 /* 启动展示铺满工作区。应用工具栏和状态栏沿用用户选择的主题。 */
 .inspection-workspace:has(> .is-welcome) { padding: 0; }
 .inspection-shell .inspection-workspace > .inspection-viewport.is-welcome {
-  --welcome-accent: #83e1ed;
+  --welcome-accent: #91dfe5;
   --welcome-muted: #a4b4c7;
   margin: 0;
   border: 0;
   border-radius: 0;
-  background: radial-gradient(ellipse at 70% 45%, #263d51 0%, #152331 38%, #0f151f 72%);
+  background: radial-gradient(ellipse at 70% 45%, #2b3e4c 0%, #192630 38%, #141a23 72%);
 }
 .inspection-viewport.is-welcome > .viewport-shell {
   inset: 3% 1.5% 3% 30%;
@@ -292,7 +292,7 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .inspection-welcome-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
 .inspection-welcome-actions .inspection-button { min-height: 42px; padding: 0 14px; }
 .inspection-welcome-actions .welcome-open { color: #12242d; background: var(--welcome-accent); border-color: var(--welcome-accent); }
-.inspection-welcome-actions .welcome-open:hover { color: #12242d; background: #b0f0f8; border-color: #b0f0f8; }
+.inspection-welcome-actions .welcome-open:hover { color: #12242d; background: #b7ecf0; border-color: #b7ecf0; }
 .inspection-welcome-actions .welcome-demo { color: #eaf4fb; background: #172431; border-color: #475b6e; }
 .inspection-welcome-actions .welcome-demo:hover { color: #fff; background: #24394a; border-color: #7693a7; }
 .inspection-welcome .welcome-folder { margin-top: -5px; padding-inline: 0; color: #aec6d7; }
@@ -310,7 +310,7 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 }
 .inspection-welcome-caption span:first-child { color: #e6f2fa; font-size: 13px; font-weight: 650; }
 @media (max-width: 735px) {
-  .inspection-shell .inspection-workspace > .inspection-viewport.is-welcome { min-height: 339px; background: radial-gradient(ellipse at 50% 64%, #263d51, #0f151f 77%); }
+  .inspection-shell .inspection-workspace > .inspection-viewport.is-welcome { min-height: 339px; background: radial-gradient(ellipse at 50% 64%, #2b3e4c, #141a23 77%); }
   .inspection-shell .inspection-welcome { justify-content: flex-start; padding: 25px 18px; }
   .inspection-welcome-content { width: 100%; gap: 9px; }
   .inspection-welcome-actions { margin-top: 3px; gap: 6px; }

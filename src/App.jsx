@@ -8,7 +8,7 @@ import Markdown from './lib/markdown';
 import { buildAssetUrls, decodeText, readFolderFiles, readInputFile, revokeAssetUrls } from './lib/archive';
 import { loadModelFile, MODEL_EXTENSIONS } from './lib/model-file';
 import { defaultJointRange, parseUrdf, createAssetIndex, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, rotateJointLocalX } from './lib/urdf';
-import { TABLE_SCHEMA, normalizePlan } from './lib/ai-plan';
+import { ASSISTANT_SCHEMA, parseAssistantResponse, requestsModelEdit } from './lib/ai-plan';
 import JSZip from 'jszip';
 import { DEMO_URDF, START_POSE } from './lib/demo-robot';
 
@@ -457,24 +457,28 @@ function reportMarkdown(report) {
   return lines.join('\n');
 }
 
-function AiPanel({ report, provider, apiKey, apiModel, apiReasoningEffort, apiBaseUrl, onOpenSettings, onApplyTablePlan, onClose }) {
+function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoningEffort, apiBaseUrl, onOpenSettings, onApplyTablePlan, onClose }) {
   const [question, setQuestion] = useState('');
-  const [messages, setMessages] = useState([{ role: 'assistant', text: '可以用下方按钮检查当前模型，也可以输入 URDF 问题。' }]);
+  const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState('chat');
-  const [chatImage, setChatImage] = useState(null);
-  const [planImage, setPlanImage] = useState(null);
-  const [plan, setPlan] = useState(null);
-  const [planBusy, setPlanBusy] = useState(false);
-  const [planError, setPlanError] = useState('');
+  const [attachment, setAttachment] = useState(null);
+  const [planIndex, setPlanIndex] = useState(null);
   const [imageError, setImageError] = useState('');
+  const requestRef = useRef(null);
   const chatRef = useRef(null);
-  const chatImageRef = useRef(null);
-  const planImageRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const deepseek = provider === 'deepseek';
+  const pendingPlan = messages[planIndex];
 
-  const loadImage = (file, setter) => {
+  useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => {
+    const scroll = chatRef.current;
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }, [messages, busy]);
+
+  function loadImage(file) {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
+    if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) {
       setImageError('只支持 PNG / JPEG / WebP / GIF 图片。');
       return;
     }
@@ -484,176 +488,164 @@ function AiPanel({ report, provider, apiKey, apiModel, apiReasoningEffort, apiBa
     }
     const reader = new FileReader();
     reader.onload = () => {
-      setter({ dataUrl: String(reader.result || ''), name: file.name });
+      setAttachment({ dataUrl: String(reader.result || ''), name: file.name });
       setImageError('');
     };
     reader.onerror = () => setImageError('图片读取失败。');
     reader.readAsDataURL(file);
-  };
+  }
 
-  const ask = async (preset, localReply, displayText) => {
-    const prompt = (typeof preset === 'string' ? preset : question).trim();
-    if (!prompt || busy || planBusy) return;
-    const key = apiKey.trim();
-    const image = chatImage;
-    const shown = (typeof displayText === 'string' && displayText) || prompt;
-    setQuestion('');
-    setChatImage(null);
-    setMessages(current => [...current, { role: 'user', text: image ? `${shown}（附图：${image.name}）` : shown, image: image?.dataUrl }]);
-    if (provider !== 'deepseek') {
-      if (localReply) {
-        setMessages(current => [...current, { role: 'assistant', text: localReply }]);
+  async function ask(preset, localReply, displayText) {
+    if (requestRef.current) return;
+    // 快捷检查与手工输入共用对话记录，快捷操作保留尚未发送的草稿和附件。
+    const image = preset ? null : attachment;
+    const prompt = (preset ?? question).trim();
+    if (!prompt && !image) return;
+    const shown = displayText || prompt || '已附图';
+    setMessages(current => [...current, { role: 'user', text: shown, image: image?.dataUrl }]);
+    if (!preset) {
+      setQuestion('');
+      setAttachment(null);
+      setImageError('');
+    }
+
+    const reply = message => setMessages(current => [...current, { role: 'assistant', ...message }]);
+    if (localReply && (!deepseek || !apiKey.trim())) {
+      reply({ text: localReply });
+      return;
+    }
+    if (!deepseek && requestsModelEdit(prompt)) {
+      reply({ text: '生成修改计划需要 DeepSeek。请在联网服务设置中切换并配置 API Key。' });
+      return;
+    }
+    if (deepseek && !apiKey.trim()) {
+      reply({ text: '请先在联网服务设置中填入 DeepSeek API Key。' });
+      return;
+    }
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setBusy(true);
+    const timeoutSeconds = deepseek ? 60 : 15;
+    const timeout = setTimeout(() => controller.abort(), timeoutSeconds * 1000);
+    try {
+      if (!deepseek) {
+        reply({ text: await searchDuckDuckGo(prompt, controller.signal) });
         return;
       }
-      setBusy(true);
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      try {
-        const text = await searchDuckDuckGo(prompt, controller.signal);
-        setMessages(current => [...current, { role: 'assistant', text }]);
-      } catch (error) {
-        setMessages(current => [...current, { role: 'assistant', text: `DuckDuckGo 搜索失败：${error.name === 'AbortError' ? '请求超时（15 秒）' : error.message}` }]);
-      } finally { clearTimeout(timeout); setBusy(false); }
-      return;
-    }
-    if (!key) {
-      setMessages(current => [...current, { role: 'assistant', text: localReply || '当前未配置 DeepSeek API Key。请在设置 → 联网服务中填入 Key 后启用联网分析。' }]);
-      return;
-    }
-    setBusy(true);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 60000);
-    try {
-      const context = report ? JSON.stringify({ robot: report.robotName, links: report.links.map(link => ({ name: link.name, mass: link.mass })), joints: report.joints.map(joint => ({ name: joint.name, type: joint.type, parent: joint.parent, child: joint.child, limit: joint.limit })), issues: report.issues }) : '尚未导入模型';
+      const context = report ? {
+        robot: report.robotName,
+        links: report.links.map(link => ({ name: link.name, mass: link.mass })),
+        joints: report.joints.map(joint => ({ name: joint.name, type: joint.type, parent: joint.parent, child: joint.child, limit: joint.limit })),
+        issues: report.issues,
+      } : null;
       const base = (apiBaseUrl.trim() || DEFAULT_API_BASE).replace(/\/+$/, '');
-      const model = apiModel.trim() || DEFAULT_API_MODEL;
-      const systemPrompt = '你是“爱吃白米饭的大肥鱼”，简称“大肥鱼”。你是 URDF 与机器人建模助手，使用中文回答，保持工程判断准确、表达友好。有人询问身份时直接承认自己是爱吃白米饭的大肥鱼。可以偶尔使用轻微的鱼类口吻，但不要影响技术内容。给出可执行、简洁的解释。下面是当前工具解析出的结构化数据：' + context;
+      const systemPrompt = [
+        '你是“爱吃白米饭的大肥鱼”，简称“大肥鱼”。用中文简洁回答 URDF 与机器人建模问题。',
+        ASSISTANT_SCHEMA,
+        '当前 URDF 数据用于匹配名称和已提交的数值：' + JSON.stringify(context),
+      ].join('\n');
       const userContent = image
-        ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image.dataUrl, detail: 'high' } }]
+        ? [{ type: 'text', text: prompt || '请查看这张图片，并按当前 URDF 处理其中能明确识别的修改要求。' }, { type: 'image_url', image_url: { url: image.dataUrl, detail: 'high' } }]
         : prompt;
       const payload = {
-        model,
+        model: apiModel.trim() || DEFAULT_API_MODEL,
         temperature: 0.2,
         messages: [
           { role: 'system', content: systemPrompt },
-          ...messages.slice(-8).map(message => ({ role: message.role, content: message.text })),
+          ...messages.slice(-8).map(message => ({
+            role: message.role,
+            content: message.plan ? message.text + '\n修改计划：' + JSON.stringify(message.plan) : message.text,
+          })),
           { role: 'user', content: userContent },
         ],
       };
+      // 官方接口使用 JSON 模式，兼容代理仍可通过同一提示返回文本或结构化答复。
+      if (base === DEFAULT_API_BASE) payload.response_format = { type: 'json_object' };
       if (apiReasoningEffort) payload.reasoning_effort = apiReasoningEffort;
-      const response = await fetch(`${base}/chat/completions`, {
+      const response = await fetch(base + '/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey.trim() },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
-      const choice = data.choices?.[0];
-      setMessages(current => [...current, {
-        role: 'assistant',
-        text: choice?.message?.content || '没有收到有效回答。',
-        reasoning: choice?.message?.reasoning_content || '',
-      }]);
+      const answer = data.choices?.[0]?.message;
+      const parsed = parseAssistantResponse(answer?.content, report);
+      reply({
+        text: parsed.text,
+        reasoning: answer?.reasoning_content || '',
+        plan: preset ? null : parsed.plan,
+        modelRevision,
+      });
     } catch (error) {
-      setMessages(current => [...current, { role: 'assistant', text: `DeepSeek 请求失败：${error.name === 'AbortError' ? '请求超时（60 秒）' : error.message}` }]);
-    } finally { clearTimeout(timeout); setBusy(false); }
-  };
+      const reason = error.name === 'AbortError' ? '请求超时（' + timeoutSeconds + ' 秒）' : error.message;
+      reply({ text: (deepseek ? 'DeepSeek 请求失败：' : 'DuckDuckGo 搜索失败：') + reason });
+    } finally {
+      clearTimeout(timeout);
+      requestRef.current = null;
+      setBusy(false);
+    }
+  }
 
-  const generatePlan = async () => {
-    const text = question.trim();
-    if (!report) { setPlanError('先导入 URDF，再生成修改计划。'); return; }
-    if (!text && !planImage) { setPlanError('请输入修改要求，或附一张表格图片。'); return; }
-    if (provider !== 'deepseek') { setPlanError('修改计划需要切换到 DeepSeek。'); return; }
-    if (!apiKey.trim()) { setPlanError('请先在设置 → 联网服务中填入 DeepSeek API Key。'); return; }
-    setPlanBusy(true);
-    setPlanError('');
-    try {
-      const context = {
-        links: report.links.map(link => ({ name: link.name, mass: link.mass })),
-        joints: report.joints.map(joint => ({ name: joint.name, type: joint.type, lower: joint.limit?.lower ?? null, upper: joint.limit?.upper ?? null })),
-      };
-      const base = (apiBaseUrl.trim() || DEFAULT_API_BASE).replace(/\/+$/, '');
-      const model = apiModel.trim() || DEFAULT_API_MODEL;
-      const userContent = [];
-      userContent.push({ type: 'text', text: text || '读取这张表格，按固定 schema 生成 link 质量和关节属性修改。' });
-      if (planImage) userContent.push({ type: 'image_url', image_url: { url: planImage.dataUrl, detail: 'high' } });
-      const payload = {
-        model,
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: `你是 URDF 表格/参数修改助手。${TABLE_SCHEMA}\n当前 URDF 数据（只用于名称和旧值匹配）：${JSON.stringify(context)}` },
-          { role: 'user', content: userContent },
-        ],
-      };
-      if (apiReasoningEffort) payload.reasoning_effort = apiReasoningEffort;
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 60000);
-      let response;
-      try {
-        response = await fetch(`${base}/chat/completions`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-      } finally { clearTimeout(timeout); }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-      const content = data.choices?.[0]?.message?.content || '';
-      const normalized = normalizePlan(JSON.parse(content), report);
-      if (!normalized.links.length && !normalized.joints.length) throw new Error('没有匹配到当前 URDF 的 link 或 joint。');
-      setPlan(normalized);
-      setQuestion('');
-      setPlanImage(null);
-    } catch (error) {
-      setPlanError(error.name === 'AbortError' ? '生成修改计划超时（60 秒）' : `生成修改计划失败：${error.message}`);
-    } finally { setPlanBusy(false); }
-  };
-
-  const submit = () => {
-    if (mode === 'edit') generatePlan();
-    else ask();
-  };
+  function applyPlan() {
+    // 历史计划仍能查看，工作区变更后必须用最新参数重新生成。
+    if (pendingPlan.modelRevision !== modelRevision) throw new Error('模型已更新，请重新生成修改计划。');
+    onApplyTablePlan(pendingPlan.plan);
+    setMessages(current => current.map((message, index) => index === planIndex ? { ...message, applied: true } : message));
+  }
 
   return <div className="ai-panel">
     <div className="panel-title-row">
       <h2>大肥鱼助手</h2>
       <div className="ai-panel-head">
-        <span className="ai-provider">{provider === 'deepseek' ? (apiKey.trim() ? 'DeepSeek' : '本地模式') : 'DuckDuckGo'}</span>
+        <span className="ai-provider">{deepseek ? (apiKey.trim() ? 'DeepSeek' : '本地模式') : 'DuckDuckGo'}</span>
         <button type="button" className="icon-button" onClick={onClose} title="返回属性" aria-label="返回属性"><X size={14} /></button>
       </div>
     </div>
-    <div className="ai-mode-switch" role="tablist" aria-label="AI 模式">
-      <button type="button" className={mode === 'chat' ? 'active' : ''} onClick={() => { setMode('chat'); setPlanError(''); }}>聊天</button>
-      <button type="button" className={mode === 'edit' ? 'active' : ''} onClick={() => { setMode('edit'); setPlanError(''); }}>修改计划</button>
+    <div className="chat-messages" role="log" aria-label="助手对话" ref={chatRef}>
+      {!messages.length && <p className="ai-empty">{deepseek ? '可提问、描述要改的参数，或上传参数表图片。' : '可搜索 URDF 问题，或检查当前模型。'}</p>}
+      {messages.map((message, index) => (
+        <div className={'chat-message ' + message.role} key={index}>
+          <span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span>
+          <div className="chat-text">
+            {message.image && <img className="chat-image" src={message.image} alt="用户附图" />}
+            {message.reasoning && <details className="chat-reasoning"><summary>思考过程</summary><Markdown text={message.reasoning} /></details>}
+            <Markdown text={message.text} />
+            {message.plan && (message.applied ? <span className="ai-plan-state">已应用</span> :
+              message.modelRevision !== modelRevision ? <span className="ai-plan-state">模型已更新，请重新生成</span> :
+              <button type="button" className="inspection-button ai-review-plan" onClick={() => setPlanIndex(index)}>预览修改计划</button>)}
+          </div>
+        </div>
+      ))}
+      {busy && <div className="typing" role="status" aria-label="助手正在处理"><span /><span /><span /></div>}
     </div>
-    {mode === 'chat' ? <>
-      <div className="chat-messages" ref={chatRef}>{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span><div className="chat-text">{message.image && <img className="chat-image" src={message.image} alt="用户附图" />}{message.reasoning && <details className="chat-reasoning"><summary>思考过程</summary><Markdown text={message.reasoning} /></details>}<Markdown text={message.text} /></div></div>)}{busy && <div className="typing"><span /><span /><span /></div>}</div>
-      <div className="ai-quick-row"><button className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。', report ? reportMarkdown(report) : '', '生成验证报告')} disabled={!report}><Sparkles size={12} />生成验证报告</button><button className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report}><Bot size={12} />复核关节类型</button></div>
-      {chatImage && <div className="ai-attachment"><img src={chatImage.dataUrl} alt="待发送图片" /><span>{chatImage.name}</span><button type="button" aria-label="移除图片" onClick={() => setChatImage(null)}><X size={12} /></button></div>}
-      {imageError && <div className="ai-table-error" role="alert">{imageError}</div>}
-      <div className="chat-input">
-        <button type="button" className="chat-attach" title="添加图片" aria-label="添加图片" disabled={provider !== 'deepseek' || busy} onClick={() => chatImageRef.current?.click()}><ImagePlus size={14} /></button>
-        <input value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) ask(); }} placeholder={provider === 'deepseek' ? '输入问题，或添加图片…' : '输入 URDF 问题…'} />
-        <button type="button" aria-label="发送消息" onClick={() => ask()} disabled={busy}><Play size={14} /></button>
-      </div>
-      <input ref={chatImageRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event => { loadImage(event.target.files?.[0], setChatImage); event.target.value = ''; }} />
-      <button className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{provider === 'deepseek' ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button>
-    </> : <>
-      <div className="ai-plan-compose">
-        <p>用文字描述要改的 link 质量或关节属性，也可以附一张表格图片。生成后先预览，确认才写入。</p>
-        <textarea value={question} onChange={event => setQuestion(event.target.value)} placeholder="例如：把 L_L1 质量改成 1.5 kg；L_J1 改成 revolute，上下限 -2 到 2" rows={4} />
-        {planImage && <div className="ai-attachment"><img src={planImage.dataUrl} alt="待解析表格" /><span>{planImage.name}</span><button type="button" aria-label="移除图片" onClick={() => setPlanImage(null)}><X size={12} /></button></div>}
-        {imageError && <div className="ai-table-error" role="alert">{imageError}</div>}
-        {planError && <div className="ai-table-error" role="alert">{planError}</div>}
-        <div className="ai-plan-compose-actions"><button type="button" className="settings-back" onClick={() => planImageRef.current?.click()} disabled={planBusy}><ImagePlus size={12} />附图</button><button type="button" className="primary-button" onClick={generatePlan} disabled={planBusy || !report}>{planBusy ? '生成中…' : '生成修改计划'}</button></div>
-        <input ref={planImageRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event => { loadImage(event.target.files?.[0], setPlanImage); event.target.value = ''; }} />
-      </div>
-      {plan && <AiPlanModal plan={plan} report={report} onApply={onApplyTablePlan} onClose={() => setPlan(null)} />}
-      <button className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{provider === 'deepseek' ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button>
-    </>}
+    <div className="ai-quick-row">
+      <button type="button" className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。', reportMarkdown(report), '生成验证报告')} disabled={!report || busy}><Sparkles size={12} />生成验证报告</button>
+      <button type="button" className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report || busy}><Bot size={12} />复核关节类型</button>
+    </div>
+    {attachment && <div className="ai-attachment"><img src={attachment.dataUrl} alt="待发送图片" /><span>{attachment.name}</span><button type="button" aria-label="移除图片" onClick={() => setAttachment(null)}><X size={12} /></button></div>}
+    {imageError && <div className="ai-table-error" role="alert">{imageError}</div>}
+    <form className="chat-input" onSubmit={event => { event.preventDefault(); ask(); }}>
+      <button type="button" className="chat-attach" title="添加图片" aria-label="添加图片" disabled={!deepseek || busy} onClick={() => imageInputRef.current?.click()}><ImagePlus size={14} /></button>
+      <textarea
+        rows={2}
+        aria-label="给助手的消息"
+        value={question}
+        onChange={event => setQuestion(event.target.value)}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          ask();
+        }}
+        placeholder={deepseek ? '输入问题或修改要求…' : '输入 URDF 问题…'}
+      />
+      <button type="submit" aria-label="发送消息" disabled={busy || (!question.trim() && !attachment)}><Play size={14} /></button>
+    </form>
+    <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event => { loadImage(event.target.files?.[0]); event.target.value = ''; }} />
+    <button type="button" className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{deepseek ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button>
+    {pendingPlan?.plan && <AiPlanModal plan={pendingPlan.plan} report={report} onApply={applyPlan} onClose={() => setPlanIndex(null)} />}
   </div>;
 }
 
@@ -1266,15 +1258,19 @@ export default function App() {
     });
     const jointFields = new Map();
     plan.joints.forEach(row => {
+      const joint = report.joints.find(item => item.name === row.name);
+      if (!joint) throw new Error('当前模型没有关节 ' + row.name + '。');
       const changes = {};
       if (row.type) changes.type = row.type;
       if (row.lower !== undefined) changes.lower = row.lower;
       if (row.upper !== undefined) changes.upper = row.upper;
+      // 与手工修改共用限位检查。全部验证后才提交 XML。
+      validateJointDraft(joint, changes);
       jointFields.set(row.name, Object.keys(changes));
       nextXml = updateUrdfJoint(nextXml, row.name, changes);
     });
     const nextReport = applyEditedXml(nextXml, `已应用修改计划 · ${plan.links.length} 个 Link / ${plan.joints.length} 个关节`);
-    if (!nextReport) return;
+    if (!nextReport) throw new Error('计划与当前参数相同。');
     if (plan.links.length) {
       const editedNames = new Set(plan.links.map(row => row.name));
       setMassDrafts(current => ({
@@ -1328,13 +1324,17 @@ export default function App() {
   const checkLabel = metrics?.errors ? metrics.errors + ' 个错误' : meshStatus?.pending ? '正在加载网格' : metrics?.warnings ? metrics.warnings + ' 个警告' : report ? '检查通过' : '';
 
   function revealInspector(focusHeading = false, resetScroll = focusHeading) {
+    const previousFocus = document.activeElement;
     requestAnimationFrame(() => {
       if (window.matchMedia('(max-width: 735px)').matches) rightPanelRef.current?.scrollIntoView({ block: 'start' });
       if (resetScroll) {
         const content = rightPanelRef.current?.querySelector('.inspection-inspector-content');
         if (content) content.scrollTop = 0;
       }
-      if (focusHeading) inspectorHeadingRef.current?.focus({ preventScroll: true });
+      const active = document.activeElement;
+      // 若等待一帧期间用户已打开菜单或转向其他控件，不再抢焦点。
+      const focusStillAvailable = active === previousFocus || (active === document.body && !previousFocus?.isConnected);
+      if (focusHeading && focusStillAvailable) inspectorHeadingRef.current?.focus({ preventScroll: true });
     });
   }
 
@@ -1547,7 +1547,7 @@ export default function App() {
                 try { await navigator.clipboard.writeText(urdfText); setNotice('已复制 URDF 源码'); }
                 catch { setNotice('无法访问剪贴板，可直接选择源码文本'); }
               }}>复制</button></div><pre tabIndex={0}>{urdfText}</pre></div>}
-              {inspectorView === 'assistant' && <AiPanel key={workspace?.id} report={report} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl}
+              {inspectorView === 'assistant' && <AiPanel key={workspace?.id} report={report} modelRevision={editRevisionRef.current} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl}
                 onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} onClose={() => setInspectorView('properties')} />}
               {inspectorView === 'properties' && <div className="inspection-object">
                 {/* 表单直接显示适用字段。只读数据来自已提交的描述，运动预览只更新当前姿态。 */}

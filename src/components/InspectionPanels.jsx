@@ -205,13 +205,17 @@ export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, 
       if (!menu.contains(event.target)) setContextMenu(null);
     };
     const close = () => setContextMenu(null);
+    const closeOnAnchorScroll = event => {
+      // 只有菜单锚点移动时才关闭，属性和助手各自的滚动不会打断树操作。
+      if (event.target === document || event.target.contains?.(contextMenu.trigger)) close();
+    };
     document.addEventListener('pointerdown', dismiss, true);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', closeOnAnchorScroll, true);
     return () => {
       document.removeEventListener('pointerdown', dismiss, true);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', closeOnAnchorScroll, true);
     };
   }, [contextMenu]);
 

@@ -1,9 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { formatLimit } from '../lib/ai-plan';
 
 export default function AiPlanModal({ plan, report, onApply, onClose }) {
   const [error, setError] = useState('');
+  const closeRef = useRef(null);
+
+  useEffect(() => {
+    // 预览优先聚焦关闭按钮，退出时将焦点还给对话中的预览入口。
+    const trigger = document.activeElement;
+    closeRef.current?.focus();
+    return () => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
 
   const apply = () => {
     try {
@@ -14,9 +24,13 @@ export default function AiPlanModal({ plan, report, onApply, onClose }) {
     }
   };
 
-  return <div className="ai-plan-backdrop" role="dialog" aria-modal="true" aria-label="批量修改确认">
+  return <div className="ai-plan-backdrop" role="dialog" aria-modal="true" aria-label="批量修改确认" onKeyDown={event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    onClose();
+  }}>
     <div className="ai-plan-modal">
-      <div className="ai-plan-head"><div><span className="eyebrow">AI TABLE PLAN</span><strong>批量修改确认</strong></div><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></div>
+      <div className="ai-plan-head"><div><span className="eyebrow">AI TABLE PLAN</span><strong>批量修改确认</strong></div><button ref={closeRef} type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></div>
       <p className="ai-plan-note">AI 已把输入转成结构化修改。请核对名称、单位和数值；确认后才会写入当前 URDF。</p>
       {plan.links.length > 0 && <div className="ai-plan-section"><h4>Link 质量 · {plan.links.length}</h4>
         <div className="ai-plan-table">{plan.links.map(row => {

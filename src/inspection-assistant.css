@@ -39,33 +39,6 @@
 }
 .inspection-properties .ai-panel .icon-button:hover { color: var(--wb-ink); background: var(--wb-raised); border-color: var(--wb-edge); }
 
-/* 二级标签使用与属性栏相同的下划线，留在同一块面板内。 */
-.inspection-properties .ai-panel .ai-mode-switch {
-  flex: none;
-  align-items: stretch;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--wb-rule);
-  border-radius: 0;
-}
-.inspection-properties .ai-panel .ai-mode-switch button {
-  flex: 0 1 auto;
-  min-height: 32px;
-  padding: 0 9px;
-  color: var(--wb-muted);
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  box-shadow: none;
-  font-size: 13px;
-}
-.inspection-properties .ai-panel .ai-mode-switch button:hover { color: var(--wb-ink); }
-.inspection-properties .ai-panel .ai-mode-switch button.active { color: var(--wb-ink); border-bottom-color: var(--wb-accent); font-weight: 640; }
-
 /* 记录区填充可用高度，消息增多时只滚动记录，底部指令区仍可操作。 */
 .inspection-properties .ai-panel > .chat-messages {
   flex: 1 1 0;
@@ -74,11 +47,15 @@
   min-height: 0;
   max-height: none;
   margin: 0 -5px 0 0;
-  padding: 0 5px 0 0;
+  padding: 4px 5px 0 0;
+  border-top: 1px solid var(--wb-rule);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--wb-edge) transparent;
 }
+.inspection-properties .ai-panel .ai-empty { padding: 10px 3px; color: var(--wb-muted); }
+.inspection-properties .ai-panel .ai-review-plan { margin-top: 6px; }
+.inspection-properties .ai-panel .ai-plan-state { display: block; margin-top: 6px; color: var(--wb-muted); font-size: 12px; }
 .inspection-properties .ai-panel .chat-message {
   gap: 7px;
   min-width: 0;
@@ -141,8 +118,8 @@
   white-space: normal;
 }
 .inspection-properties .ai-panel .ai-quick svg { flex: none; color: var(--wb-accent); }
-.inspection-properties .ai-panel .chat-input { display: grid; grid-template-columns: 33px minmax(0, 1fr) 33px; gap: 4px; }
-.inspection-properties .ai-panel :is(.chat-input input, .ai-plan-compose textarea) {
+.inspection-properties .ai-panel .chat-input { display: grid; grid-template-columns: 33px minmax(0, 1fr) 33px; align-items: end; gap: 4px; }
+.inspection-properties .ai-panel .chat-input textarea {
   width: 100%;
   min-width: 0;
   padding: 6px 7px;
@@ -152,10 +129,15 @@
   border-radius: var(--wb-radius-control);
   font: inherit;
 }
-.inspection-properties .ai-panel .chat-input input { height: 34px; text-overflow: ellipsis; }
-.inspection-properties .ai-panel :is(.chat-input input, .ai-plan-compose textarea)::placeholder { color: var(--wb-muted); }
-.inspection-properties .ai-panel :is(.chat-input input, .ai-plan-compose textarea):focus { border-color: var(--wb-accent); }
-.inspection-properties .ai-panel .ai-plan-compose textarea:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
+.inspection-properties .ai-panel .chat-input textarea {
+  min-height: 44px;
+  max-height: min(36dvh, 180px);
+  resize: vertical;
+  line-height: 1.35;
+}
+.inspection-properties .ai-panel .chat-input textarea:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
+.inspection-properties .ai-panel .chat-input textarea::placeholder { color: var(--wb-muted); }
+.inspection-properties .ai-panel .chat-input textarea:focus { border-color: var(--wb-accent); }
 .inspection-properties .ai-panel .chat-input button {
   width: 33px;
   height: 34px;
@@ -199,22 +181,9 @@
   overflow-wrap: anywhere;
 }
 
-/* 修改计划和确认框使用相同的字段、按钮与分隔线，适配长对象名称。 */
-.inspection-properties .ai-panel .ai-plan-compose {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: auto;
-}
-.inspection-properties .ai-panel .ai-plan-compose p { margin: 0; color: var(--wb-muted); font-size: 13px; }
-.inspection-properties .ai-panel .ai-plan-compose textarea { flex: 1 0 auto; min-height: 112px; max-height: min(50dvh, 350px); }
-.inspection-properties .ai-panel :is(.ai-plan-compose-actions, .ai-plan-actions) { flex-wrap: wrap; margin-top: 0; }
-.inspection-properties .ai-panel :is(.ai-plan-compose-actions, .ai-plan-actions) :is(.settings-back, .primary-button) {
+/* 对话中的计划复用右栏色板。较长的关节名可以换行。 */
+.inspection-properties .ai-panel .ai-plan-actions { flex-wrap: wrap; margin-top: 0; }
+.inspection-properties .ai-panel .ai-plan-actions :is(.settings-back, .primary-button) {
   width: auto;
   min-height: 34px;
   padding: 0 10px;
@@ -222,8 +191,8 @@
   border-radius: var(--wb-radius-control);
   font-size: 12px;
 }
-.inspection-properties .ai-panel :is(.ai-plan-compose-actions, .ai-plan-actions) .settings-back { color: var(--wb-ink); background: transparent; }
-.inspection-properties .ai-panel :is(.ai-plan-compose-actions, .ai-plan-actions) .primary-button {
+.inspection-properties .ai-panel .ai-plan-actions .settings-back { color: var(--wb-ink); background: transparent; }
+.inspection-properties .ai-panel .ai-plan-actions .primary-button {
   color: var(--wb-primary-ink);
   background: var(--wb-primary);
   border-color: var(--wb-primary);

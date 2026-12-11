@@ -1195,19 +1195,11 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .ai-plan-row em { color: var(--ui-text-3); font-style: normal; text-align: right; font-family: 'DM Mono', monospace; }
 .ai-plan-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ui-line); }
 
-.ai-mode-switch { display: flex; gap: 2px; margin: 10px 0 2px; padding: 3px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-panel-2); }
-.ai-mode-switch button { flex: 1; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-text-3); font-size: 10px; cursor: pointer; }
-.ai-mode-switch button.active { color: var(--text); background: var(--ui-panel); box-shadow: 0 1px 4px rgba(0,0,0,.18); }
 .chat-image { display: block; max-width: 180px; max-height: 120px; margin: 2px 0 6px; border: 1px solid var(--ui-line); border-radius: 7px; object-fit: cover; }
 .ai-attachment { display: flex; align-items: center; gap: 7px; margin: 6px 0; padding: 5px; border: 1px solid var(--ui-line); border-radius: 7px; background: var(--ui-panel-2); }
 .ai-attachment img { width: 42px; height: 34px; object-fit: cover; border-radius: 4px; }
 .ai-attachment span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-3); font-size: 9px; }
 .ai-attachment button { border: 0; background: transparent; color: var(--ui-text-3); padding: 3px; cursor: pointer; }
-.ai-plan-compose { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ui-line); }
-.ai-plan-compose p { margin: 0 0 8px; color: var(--ui-text-3); font-size: 9px; line-height: 1.55; }
-.ai-plan-compose textarea { width: 100%; resize: vertical; min-height: 76px; padding: 8px 9px; border: 1px solid var(--ui-line); border-radius: 7px; background: var(--ui-panel-2); color: var(--text); font: inherit; font-size: 10px; line-height: 1.55; outline: none; }
-.ai-plan-compose textarea:focus { border-color: var(--ui-accent-line); }
-.ai-plan-compose-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 
 .axis-hint { display: block; margin: 4px 0 8px; color: var(--ui-text-4); font-size: 8px; line-height: 1.45; }
 
@@ -1217,9 +1209,6 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .right-panel.ai-focus .chat-messages { flex: 1 1 auto; max-height: none; min-height: 80px; }
 .right-panel.ai-focus .ai-panel { overflow-y: auto; }
 
-.ai-plan-compose-actions { align-items: center; }
-.ai-plan-compose-actions .settings-back,
-.ai-plan-compose-actions .primary-button { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; line-height: 1; border-radius: 7px; }
 
 .link-list { max-height: none; overflow: visible; }
 
