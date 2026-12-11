@@ -62,6 +62,25 @@ if (scriptStart < html.indexOf('</head>')) {
 html = html.replace(/\s+crossorigin(="[^"]*")?/gi, '');
 html = html.replace(/<script\b[^>]*type="module"[^>]*>\s*<\/script>/gi, '');
 
+// The standalone HTML carries its notices even when it is downloaded on its own.
+const noticesPath = join(distDir, 'THIRD-PARTY-NOTICES.md');
+const [appLicense, dependencies, urdfLicense, occtLicense] = await Promise.all([
+  readFile(join(projectRoot, 'LICENSE'), 'utf8'),
+  readFile(noticesPath, 'utf8'),
+  readFile(join(projectRoot, 'licenses', 'urdf-loader-0.13.1.txt'), 'utf8'),
+  readFile(join(projectRoot, 'node_modules', 'occt-import-js', 'dist', 'license.occt.txt'), 'utf8'),
+]);
+const notices = [
+  '# URDF Inspector\n\n' + appLicense,
+  dependencies,
+  '## urdf-loader license\n\n' + urdfLicense,
+  '## OpenCascade\n\nSource: https://github.com/kovacsv/occt-import-js/tree/0.0.23\n\n' + occtLicense,
+].map(section => section.replace(/\r\n/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trim()).join('\n\n');
+html = html.replace(/\s*<\/body>/, () =>
+  '\n<script type="text/plain" id="third-party-notices">\n' + escapeForScript(notices) + '\n</script>\n</body>',
+);
+await writeFile(noticesPath, notices + '\n', 'utf8');
+
 await writeFile(indexPath, html, 'utf8');
 await writeFile(join(distDir, 'URDF_Inspector.html'), html, 'utf8');
 

@@ -13,7 +13,7 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 
 实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
 
-本页说明 **`ui/inspection-workflow` 分支的第二版界面及右栏操作**。应用内的版本号为 `0.3.0-preview.1`。
+本页对应 **URDF Inspector 0.3.0 Preview 2**。
 
 ## 下载与打开
 
@@ -22,7 +22,7 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 | 本机离线网页 | 双击 `dist/URDF_Inspector.html` 或项目根目录的 `start-urdf-inspector.bat` |
 | 本机 Windows 桌面版 | 双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe`。程序读取同目录下的 `dist/index.html` |
 
-Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。带 `87274c5` 文件名的本机压缩包对应右栏改动前的第二版，GitHub 公开预览包对应原 `v0.3.0-preview.1` 界面。[正式发布](https://github.com/Nous3508/urdf-inspector/releases/latest) · [公开预览包](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)
+Windows 桌面版需要 x64、.NET Framework 4.8 和 WebView2 Runtime。下载桌面 ZIP 后完整解压，再双击 `URDF Inspector.exe`。离线网页可直接用桌面浏览器打开。[下载与历史版本](https://github.com/Nous3508/urdf-inspector/releases)
 
 ![浅色工作台，显示三维模型、结构树和 Link 属性](docs/images/v2-workbench.png)
 
@@ -150,11 +150,11 @@ Node.js 需要 `^20.19.0` 或 `>=22.12.0`（Vite 8 的要求）。
 npm run build
 ```
 
-构建以当前检出的源码为准。要重建第二版，请在 `ui/inspection-workflow` 的工作树执行命令。从原 `main` 源码构建会生成旧版。脚本 `scripts/inline-build.mjs` 会生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
+按需检出目标版本的源码后执行构建。脚本 `scripts/inline-build.mjs` 会生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
 
 ### 桌面版（WebView2）
 
-Windows 10/11 自带 .NET Framework 4.8 和 WebView2 Runtime，直接双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe` 即可。窗口使用系统 WebView2，不需要 Node、Electron 或本地服务器。
+Windows 10/11 x64 安装 .NET Framework 4.8 与 WebView2 Runtime 后，双击 `release/URDF-Inspector-WebView2/URDF Inspector.exe` 即可。窗口使用系统 WebView2，不需要 Node、Electron 或本地服务器。
 
 项目根目录的 `dist` 供网页入口使用。桌面程序使用 exe 同目录的 `dist`，检查启动版本时需要看该份页面。
 
@@ -166,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 
 脚本会构建 `dist`、编译 `desktop/Program.cs`，把 exe、WebView2 DLL 和 `dist` 一起放进 `release/URDF-Inspector-WebView2/`，并生成对应的 ZIP。应用会在 WebView2 中启动 Windows 的保存对话框。
 
-如果系统缺少 WebView2 Runtime，安装 Microsoft Edge WebView2 Runtime 即可；Windows 11 默认已包含。
+如果系统缺少 WebView2 Runtime，可安装 Microsoft Edge WebView2 Runtime。Studio 可以在启动 Inspector 时传入刚导出的 ZIP。已有窗口时，可以把导出包拖入该窗口。
 
 如果启动时报「无法启动 WebView2」，日志在 `%LOCALAPPDATA%\URDFInspector\host.log`；这个目录不可写时，会自动改用 exe 同目录的 `user-data\host.log`，并把实际使用的数据目录写进日志和错误对话框。
 

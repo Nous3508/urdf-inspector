@@ -11,6 +11,7 @@ namespace UrdfInspector
 {
     internal static class Program
     {
+        private const string AppUrl = "https://urdf.local/index.html";
         private static string LogPath;
         private static string UserData;
         private static Mutex InstanceMutex;
@@ -49,8 +50,9 @@ namespace UrdfInspector
         }
 
         [STAThread]
-        private static void Main()
+        private static void Main(string[] arguments)
         {
+            var pendingPackage = arguments.Length > 0 ? arguments[0] : null;
             bool createdNew;
             InstanceMutex = new Mutex(true, "URDFInspector.WebView2", out createdNew);
             if (!createdNew)
@@ -173,7 +175,20 @@ namespace UrdfInspector
                         }
                     };
 
-                    web.Source = new Uri("https://urdf.local/index.html");
+                    core.WebMessageReceived += (sender, args) =>
+                    {
+                        // Wait until React has subscribed. Navigation completion can precede the listener.
+                        if (string.IsNullOrEmpty(pendingPackage) || args.Source != AppUrl ||
+                            args.WebMessageAsJson != "\"urdf-inspector-ready\"")
+                        {
+                            return;
+                        }
+                        var package = pendingPackage;
+                        pendingPackage = null;
+                        SendInitialPackage(core, package);
+                    };
+
+                    web.Source = new Uri(AppUrl);
                     Log("source set");
                 }
                 catch (Exception error)
@@ -192,6 +207,44 @@ namespace UrdfInspector
             };
 
             Application.Run(form);
+        }
+
+        // Studio passes a path on first launch. Read only that local package, once.
+        private static void SendInitialPackage(CoreWebView2 core, string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                var extension = file.Extension.ToLowerInvariant();
+                if (extension != ".zip" && extension != ".urdf" && extension != ".xacro")
+                {
+                    return;
+                }
+
+                // Keep the Base64 message bounded. Larger models can be opened directly in the viewer.
+                const long maxBytes = 80L * 1024 * 1024;
+                byte[] bytes;
+                using (var stream = file.OpenRead())
+                {
+                    if (stream.Length == 0 || stream.Length > maxBytes)
+                    {
+                        Log("initial-package-empty-or-too-large");
+                        return;
+                    }
+                    using (var reader = new BinaryReader(stream))
+                    {
+                        bytes = reader.ReadBytes((int)stream.Length);
+                    }
+                }
+                var name = file.Name.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                var payload = "{\"type\":\"urdf-studio-open\",\"name\":\"" +
+                              name + "\",\"data\":\"" + Convert.ToBase64String(bytes) + "\"}";
+                core.PostWebMessageAsJson(payload);
+            }
+            catch (Exception error)
+            {
+                Log("initial-package-error: " + error.Message);
+            }
         }
 
         private static Icon LoadIcon()

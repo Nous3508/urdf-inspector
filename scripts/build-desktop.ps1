@@ -3,7 +3,7 @@
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$package = Get-Content 'package.json' -Raw | ConvertFrom-Json
+$package = Get-Content 'package.json' -Raw -Encoding UTF8 | ConvertFrom-Json
 $version = $package.version
 $outDir = Join-Path $root 'release\URDF-Inspector-WebView2'
 $zipPath = Join-Path $root "release\URDF-Inspector-WebView2-$version.zip"
@@ -27,6 +27,8 @@ Copy-Item 'desktop\lib\WebView2Loader.dll' $outDir
 Copy-Item 'desktop\lib\WEBVIEW2_LICENSE.txt' $outDir
 Copy-Item 'build\icon.ico' $outDir 
 Copy-Item 'LICENSE' $outDir
+# Ship the same dependency notices that are embedded in the offline page.
+Copy-Item 'dist\THIRD-PARTY-NOTICES.md' $outDir
 Copy-Item 'node_modules\occt-import-js\dist\license.occt-import-js.txt' $outDir
 Copy-Item 'node_modules\occt-import-js\dist\license.occt.txt' $outDir
 
@@ -36,12 +38,12 @@ URDF Inspector $version（WebView2 桌面版）
 运行：双击 "URDF Inspector.exe"
 
 系统要求：
-- Windows 10 / 11
-- .NET Framework 4.8（Windows 10 1803+ 自带）
+- Windows 10 / 11 x64
+- .NET Framework 4.8
 - WebView2 Runtime（Windows 11 和较新的 Windows 10 自带；缺失时安装 Microsoft Edge WebView2 Runtime）
 
 数据目录：%LOCALAPPDATA%\URDFInspector（不可写时回退到 exe 同目录 user-data）
-许可证：MIT（见 LICENSE）；STEP 解析使用 occt-import-js / OpenCascade，许可证见 license.occt-import-js.txt 与 license.occt.txt
+许可证：应用使用 MIT（见 LICENSE）。内置依赖的许可证见 THIRD-PARTY-NOTICES.md。
 "@
 Set-Content -Path (Join-Path $outDir 'README.txt') -Value $readme -Encoding UTF8
 

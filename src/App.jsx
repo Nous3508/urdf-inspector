@@ -1100,6 +1100,8 @@ export default function App() {
       }
     };
     webview.addEventListener('message', onMessage);
+    // 就绪后再接收 Studio 传来的文件，避免页面加载和首个模型导入发生竞态。
+    webview.postMessage('urdf-inspector-ready');
     return () => webview.removeEventListener('message', onMessage);
   }, []);
 
