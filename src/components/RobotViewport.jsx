@@ -6,12 +6,14 @@ import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import URDFLoader from 'urdf-loader';
-import { resolveAssetPath } from '../lib/urdf';
+import { isLinkFrameVisible, resolveAssetPath } from '../lib/urdf';
+import { createMeshEdgeQueue, GEOMETRY_EDGE_NAME } from '../lib/mesh-edges';
 
 const UNRESOLVED_MESH = 'urdf-inspector:unresolved:';
 
-// 高亮只用于克隆材质。关节选中沿用蓝色。夜间减少与原材质的混合，让蓝色部件和白色网格区分开。
-const LINK_HIGHLIGHT = { color: '#799b8f', mix: 0.45, emissive: '#445b54', intensity: 0.8 };
+// 单选 Link 用青绿，关节支链用蓝色。提高着色比例以免浅色网格冲淡选中状态。
+const LINK_HIGHLIGHT_LIGHT = { color: '#29886d', mix: 0.91, emissive: '#123c32', intensity: 0.4 };
+const LINK_HIGHLIGHT_DARK = { color: '#3fae90', mix: 0.94, emissive: '#153d36', intensity: 0.52 };
 const JOINT_HIGHLIGHT_LIGHT = { color: '#416fb9', mix: 0.76, emissive: '#29436d', intensity: 0.55 };
 const JOINT_HIGHLIGHT_DARK = { color: '#6096f8', mix: 0.97, emissive: '#244c99', intensity: 0.65 };
 
@@ -60,9 +62,7 @@ function prepareViewerXml(xml, urdfPath, assets) {
   }
 }
 
-const GEOMETRY_EDGE_NAME = 'helper-geometry-edge';
-
-function applyRenderMode(root, mode) {
+function applyRenderMode(root, mode, edgeQueue) {
   const wireframe = mode === 'wireframe';
   const flatShading = mode === 'flat';
   const transparent = mode === 'xray';
@@ -90,16 +90,8 @@ function applyRenderMode(root, mode) {
       material.needsUpdate = true;
     });
   });
-  // 只画明显的几何折边。延迟到首次使用才生成，切换模式复用，随模型一起释放。
-  for (const mesh of meshesNeedingEdges) {
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(mesh.geometry, 23),
-      new THREE.LineBasicMaterial({ color: '#3f5863', transparent: true, opacity: 0.71 }),
-    );
-    edges.name = GEOMETRY_EDGE_NAME;
-    edges.raycast = () => {};
-    mesh.add(edges);
-  }
+  // 保留各模式原有折边效果。大网格的折边生成由队列交给后台线程。
+  meshesNeedingEdges.forEach(mesh => edgeQueue.ensure(mesh));
 }
 
 // URDFLink 同时包含自身外观和下游关节，隐藏外观节点可以保留整棵运动树。
@@ -179,7 +171,7 @@ export default function RobotViewport({
   onMeshError,
   onMeshStatus,
   showLinkFrames = false,
-  linkFrameVisibility = {},
+  linkFrameVisibility = null,
   renderMode = 'solid',
   theme = 'dark',
   upAxis = 'z',
@@ -201,7 +193,16 @@ export default function RobotViewport({
   const scheduleRenderRef = useRef(null);
   const onSelectLinkRef = useRef(onSelectLink);
   const renderModeRef = useRef(renderMode);
+  const edgeQueueRef = useRef(null);
+  if (!edgeQueueRef.current) {
+    edgeQueueRef.current = createMeshEdgeQueue(
+      () => renderModeRef.current === 'edges',
+      () => scheduleRenderRef.current?.(),
+    );
+  }
+  const edgeQueue = edgeQueueRef.current;
   const linkAxesRef = useRef(new Map());
+  const linkFrameScaleRef = useRef(1);
   const gizmoGroupRef = useRef(null);
   const gizmoSceneRef = useRef(null);
   const highlightedMaterialsRef = useRef([]);
@@ -456,6 +457,7 @@ export default function RobotViewport({
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       scheduleRenderRef.current = null;
+      edgeQueue.cancel();
       resizeObserver.disconnect();
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointerdown', startClick);
@@ -557,7 +559,7 @@ export default function RobotViewport({
         }
       }
       onMeshStatus?.({ expected: expectedMeshCount, loaded: loadedMeshes, failed: failedMeshes, pending: Math.max(0, expectedMeshCount - loadedMeshes - failedMeshes) });
-      if (object) applyRenderMode(object, renderModeRef.current);
+      if (object) applyRenderMode(object, renderModeRef.current, edgeQueue);
       scheduleRenderRef.current?.();
       if (loadedMeshes + failedMeshes >= expectedMeshCount) {
         requestAnimationFrame(() => {
@@ -615,7 +617,8 @@ export default function RobotViewport({
       const bounds = measureRobotBounds(robot);
       if (bounds.isEmpty()) return false;
       const radius = frameBounds(bounds, camera, orbit, showcase);
-      linkAxesRef.current.forEach(helper => helper.scale.setScalar(Math.max(radius * 0.12, 0.02)));
+      linkFrameScaleRef.current = Math.max(radius * 0.12, 0.02);
+      linkAxesRef.current.forEach(helper => helper.scale.setScalar(linkFrameScaleRef.current));
       scheduleRenderRef.current?.();
       return true;
     };
@@ -643,11 +646,12 @@ export default function RobotViewport({
     setRobotReady(value => value + 1);
     linkAxesRef.current.clear();
     Object.entries(robot.links || {}).forEach(([name, link]) => {
-      if (['base_link', 'baseLink', 'BaseLink'].includes(name)) return;
       const helper = new THREE.AxesHelper(1);
+      helper.scale.setScalar(linkFrameScaleRef.current);
       helper.name = `link-axis:${name}`;
       helper.raycast = () => {};
-      helper.visible = showLinkFrames && linkFrameVisibility[name] !== false;
+      // 由可见性 effect 统一同步当前 Link 设置及关节孤立状态。
+      helper.visible = false;
       link.add(helper);
       linkAxesRef.current.set(name, helper);
     });
@@ -659,7 +663,7 @@ export default function RobotViewport({
       object.receiveShadow = true;
     });
     scene.add(robot);
-    applyRenderMode(robot, renderModeRef.current);
+    applyRenderMode(robot, renderModeRef.current, edgeQueue);
     if (isNewImport && !showcase) {
       // expectedMeshCount 有时拿不到（例如 XACRO 或路径没被计入），
       // 先延迟一次对焦；网格晚到时还有一次 1.2 秒后的兜底。
@@ -678,6 +682,7 @@ export default function RobotViewport({
     scheduleRenderRef.current?.();
     return () => {
       disposed = true;
+      edgeQueue.cancel();
       fitTimers.forEach(timer => clearTimeout(timer));
       if (robotFitRef.current === fitCamera) robotFitRef.current = null;
       if (robotRef.current === robot) {
@@ -701,7 +706,7 @@ export default function RobotViewport({
       const visible = !endpoints || endpoints.has(link);
       linkVisuals(link).forEach(visual => { visual.visible = visible; });
       const axes = linkAxesRef.current.get(name);
-      if (axes) axes.visible = visible && showLinkFrames && linkFrameVisibility[name] !== false;
+      if (axes) axes.visible = visible && isLinkFrameVisible(name, linkFrameVisibility, showLinkFrames);
     }
 
     // 度量可见网格后对焦，试动期间保持用户的相机视角。
@@ -717,11 +722,12 @@ export default function RobotViewport({
     if (!robot) return;
     const entries = highlightedMaterialsRef.current;
     clearHighlight(entries);
-    applyRenderMode(robot, renderMode);
+    applyRenderMode(robot, renderMode, edgeQueue);
     const joint = renderedJoint(robot, highlightedJoint);
     const link = robot.links?.[highlightedLink];
     const jointHighlight = theme === 'dark' ? JOINT_HIGHLIGHT_DARK : JOINT_HIGHLIGHT_LIGHT;
-    const highlight = joint ? jointHighlight : LINK_HIGHLIGHT;
+    const linkHighlight = theme === 'dark' ? LINK_HIGHLIGHT_DARK : LINK_HIGHLIGHT_LIGHT;
+    const highlight = joint ? jointHighlight : linkHighlight;
     const selectionColor = new THREE.Color(highlight.color);
     const highlightMesh = object => {
       if (!object.isMesh || !object.material) return;
@@ -754,7 +760,7 @@ export default function RobotViewport({
   }, [jointValues]);
 
   useEffect(() => {
-    if (previewRef.current) applyRenderMode(previewRef.current, renderMode);
+    if (previewRef.current) applyRenderMode(previewRef.current, renderMode, edgeQueue);
     const grid = sceneRef.current?.getObjectByName('helper-grid');
     const axes = sceneRef.current?.getObjectByName('helper-axes');
     if (grid) grid.visible = showGrid;
@@ -779,9 +785,10 @@ export default function RobotViewport({
     };
     previewFitRef.current = fit;
     fit();
-    applyRenderMode(previewObject, renderModeRef.current);
+    applyRenderMode(previewObject, renderModeRef.current, edgeQueue);
     scheduleRenderRef.current?.();
     return () => {
+      edgeQueue.cancel();
       scene.remove(previewObject);
       if (previewRef.current === previewObject) previewRef.current = null;
       previewFitRef.current = null;

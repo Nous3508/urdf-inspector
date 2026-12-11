@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { RotateCw } from 'lucide-react';
+
 // 使用 URDF 类型值提交，界面描述用于解释各类型的运动约定。
 const JOINT_TYPES = [
   ['fixed', '固定'],
@@ -8,157 +11,168 @@ const JOINT_TYPES = [
   ['floating', '自由运动'],
 ];
 
-const XYZ = [
-  ['X', 'X'],
-  ['Y', 'Y'],
-  ['Z', 'Z'],
-];
-
-// RPY 按 URDF 的固定轴顺序标注，避免误把 Yaw 当作 Y 轴位置。
-const RPY = [
-  ['滚转', 'Roll'],
-  ['俯仰', 'Pitch'],
-  ['偏航', 'Yaw'],
-];
-
+const XYZ = ['X', 'Y', 'Z'];
+const RPY = ['滚转', '俯仰', '偏航'];
 const INERTIA_COMPONENTS = ['ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz'];
 
-// 两个表单使用原生提交，Enter 与「应用修改」都经过同一入口。
-function EditorActions({ canApply, onCancel }) {
-  return (
-    <div className="inspection-editor-actions">
-      <button type="button" className="inspection-button" onClick={onCancel}>取消</button>
-      <button type="submit" className="inspection-button inspection-primary" disabled={!canApply}>应用修改</button>
+// 输入中的空值和科学计数法只留在控件里。成组的分量和限位作为一次修改校验及保存。
+function NumberFields({ fields, layout, onSave, onSaveError }) {
+  const [draft, setDraft] = useState({});
+  const [error, setError] = useState('');
+  const clearDraft = () => {
+    setDraft({});
+    setError('');
+  };
+  const save = reportOutsideEditor => {
+    if (!Object.keys(draft).length) return;
+    try {
+      onSave(draft);
+      clearDraft();
+    } catch (problem) {
+      setError(problem.message);
+      if (reportOutsideEditor) onSaveError(problem.message);
+    }
+  };
+
+  return <div className="inspection-number-group" onBlur={event => {
+    const destination = event.relatedTarget;
+    if (destination instanceof Node && event.currentTarget.contains(destination)) return;
+    save(!destination?.closest?.('.inspection-editor'));
+  }} onKeyDown={event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      save(false);
+    } else if (event.key === 'Escape' && Object.keys(draft).length) {
+      event.stopPropagation();
+      clearDraft();
+    }
+  }}>
+    <div className={layout}>
+      {fields.map(({ name, label, unit, value, accessibleLabel }) => (
+        <label className="inspection-editor-field" key={name}>
+          <span>{label}{unit && <small> · {unit}</small>}</span>
+          <input
+            type="number" step="any" inputMode="decimal"
+            aria-label={accessibleLabel}
+            aria-invalid={Boolean(error && Object.hasOwn(draft, name))}
+            value={draft[name] ?? value ?? ''}
+            title={String(draft[name] ?? value ?? '')}
+            onChange={event => {
+              const value = event.target.value;
+              setDraft(current => ({ ...current, [name]: value }));
+              setError('');
+            }}
+          />
+        </label>
+      ))}
     </div>
-  );
+    {error && <p className="inspection-editor-error" role="alert">{error}</p>}
+  </div>;
 }
 
-// 暂存字符串以容纳输入中的空值和小数，具体写回交给工作区。
-function NumberField({ label, unit, value, onChange, required }) {
-  return (
-    <label className="inspection-editor-field">
-      <span>{label}{unit && <small> · {unit}</small>}</span>
-      <input
-        type="number"
-        step="any"
-        inputMode="decimal"
-        value={value ?? ''}
-        required={required}
-        onChange={event => onChange(event.target.value)}
-      />
-    </label>
-  );
-}
-
-// 分量标签同时包含所在向量，方便键盘和读屏用户区分多组 X/Y/Z 输入。
-function VectorField({ label, unit, components, values, onChange, accessory }) {
+// 保留三分量的顺序。离开这一组输入时只合并改过的分量。
+function VectorField({ label, unit, components, values, onSave, onSaveError, accessory }) {
   return (
     <fieldset className="inspection-editor-fields">
       <legend>{label}{unit && <small> · {unit}</small>}</legend>
-      <div className="inspection-editor-vector">
-        {components.map(([caption, component], index) => (
-          <label className="inspection-editor-field" key={component}>
-            <span>{caption}</span>
-            <input
-              type="number"
-              step="any"
-              inputMode="decimal"
-              aria-label={[label, component, unit].filter(Boolean).join(' ')}
-              value={values[index] ?? ''}
-              title={String(values[index] ?? '')}
-              required
-              onChange={event => {
-                // 浅拷贝保留其余分量，也避免改动从当前模型借用的数组。
-                const nextValues = [...values];
-                nextValues[index] = event.target.value;
-                onChange(nextValues);
-              }}
-            />
-          </label>
-        ))}
-      </div>
+      <NumberFields
+        layout="inspection-editor-vector"
+        fields={components.map((component, index) => ({
+          name: component,
+          label: component,
+          value: values[index],
+          accessibleLabel: [label, component, unit].filter(Boolean).join(' '),
+        }))}
+        onSave={draft => onSave(components.map((component, index) => draft[component] ?? values[index]))}
+        onSaveError={onSaveError}
+      />
       {accessory}
     </fieldset>
   );
 }
 
-// 这些数值直接读取已应用的惯量。草稿质量尚未提交时，仍展示原张量和质心。
+// 在狭窄的显示列里用短数字，提示和无障碍文本保留完整值。
+function ReadoutValue({ value }) {
+  const full = String(value ?? '—');
+  const numeric = Number(full);
+  if (full.length <= 12 || !Number.isFinite(numeric)) return <dd>{full}</dd>;
+  const short = Number(numeric.toPrecision(7)).toString();
+  const shown = short.length <= 12 ? short : numeric.toExponential(5);
+  return <dd title={full} aria-label={full}>{shown}</dd>;
+}
+
+// 只读参数按分量显示，保留解析后的数值精度，修改质量后跟随已保存的张量更新。
 function InertiaReadout({ link }) {
   if (!link.inertial) return <p className="inspection-editor-help">当前 Link 未配置惯性参数。</p>;
   return (
-    <section className="inspection-inertia" aria-label="惯量与质心">
-      <div className="inspection-inertia-center"><span>质心 XYZ <small>· m</small></span><code>{link.inertialOrigin.join(' / ')}</code></div>
-      {link.inertia ? <>
-        <h4>惯性张量 <small>· kg·m²</small></h4>
-        <dl className="inspection-inertia-values">
-          {INERTIA_COMPONENTS.map(component => <div key={component}><dt>{component}</dt><dd>{link.inertia[component] ?? '—'}</dd></div>)}
-        </dl>
-      </> : <p className="inspection-editor-help">惯性张量未配置。</p>}
+    <section className="inspection-inertia" aria-label="质心与惯性张量">
+      <h4>质心 <small>· m</small></h4>
+      <dl className="inspection-inertia-center">
+        {XYZ.map((axis, index) => <div key={axis}><dt>{axis}</dt><ReadoutValue value={link.inertialOrigin[index]} /></div>)}
+      </dl>
+      <h4>惯性张量 <small>· kg·m²</small></h4>
+      {link.inertia ? <dl className="inspection-inertia-values">
+        {INERTIA_COMPONENTS.map(component => <div key={component}><dt>{component}</dt><ReadoutValue value={link.inertia[component]} /></div>)}
+      </dl> : <p className="inspection-editor-help">惯性张量未配置。</p>}
     </section>
   );
 }
 
-// 根 Link 没有父关节。其他 Link 的翻转只随提交写入，取消或取消勾选均可撤回暂存。
-export function LinkEditForm({ link, mass, scaleInertia, onMassChange, onScaleChange, canFlip, flipRequested, flipLabel = '绕自身 X 轴翻转 180°', onFlipChange, canApply, onApply, onCancel, children }) {
-  const massChanged = String(mass ?? '') !== String(link.mass ?? '');
-
+// 姿态按钮直接修改父关节。根 Link 没有父关节，因此不提供翻转操作。
+export function LinkEditForm({ link, scaleInertia, onMassSave, onScaleChange, canFlip, flipped, onFlip, onSaveError }) {
   return (
-    <form className="inspection-editor" aria-label={`Link 参数 ${link.name}`} onSubmit={event => {
-      event.preventDefault();
-      if (canApply) onApply();
-    }}>
+    <section className="inspection-editor inspection-link-editor" aria-label={'Link 参数 ' + link.name}>
       <h3>质量与惯量</h3>
-      <NumberField label="质量" unit="kg" value={mass} onChange={onMassChange} required={massChanged} />
+      <NumberFields
+        layout="inspection-editor-mass"
+        fields={[{ name: 'mass', label: '质量', unit: 'kg', value: link.mass }]}
+        onSave={draft => onMassSave(draft.mass)}
+        onSaveError={onSaveError}
+      />
       {link.inertia && link.mass > 0 && <label className="inspection-editor-check">
         <input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} />
         <span>按质量比例缩放已有惯量</span>
       </label>}
       <InertiaReadout link={link} />
       {canFlip && (
-        <fieldset className="inspection-editor-fields">
-          <legend>姿态</legend>
-          <label className="inspection-editor-check">
-            <input type="checkbox" checked={flipRequested} onChange={event => onFlipChange(event.target.checked)} />
-            <span>{flipLabel}</span>
-          </label>
-          <p className="inspection-editor-help">应用后会改变父关节坐标系，并带动此 Link 及其子级。</p>
-        </fieldset>
+        <section className="inspection-link-posture">
+          <div className="inspection-section-head">
+            <h3>姿态</h3>
+            <button type="button" className="inspection-button" onClick={onFlip}>
+              <RotateCw size={13} aria-hidden="true" />{flipped ? '恢复原姿态' : '绕自身 X 轴翻转 180°'}
+            </button>
+          </div>
+          <p className="inspection-editor-help">翻转会带动此 Link 及其子级。</p>
+        </section>
       )}
-      {children}
-      <EditorActions canApply={canApply} onCancel={onCancel} />
-    </form>
+    </section>
   );
 }
 
-// 关节试动留在属性视图。这里编辑的是写入 URDF 的定义，而非当前角度或位移。
-export function JointEditForm({ joint, draft, onChange, canApply, onApply, onCancel }) {
-  const type = draft?.type ?? joint.type;
+// 试动与写入 URDF 的定义分开。切换类型后只展示该类型使用的字段。
+export function JointEditForm({ joint, onSave, onSaveError }) {
+  const { type, axis } = joint;
   const knownType = JOINT_TYPES.some(([value]) => value === type);
   const hasMotionLimits = ['revolute', 'continuous', 'prismatic'].includes(type);
   const hasPositionLimits = hasMotionLimits && type !== 'continuous';
   const linear = type === 'prismatic';
-  const axis = draft?.axis ?? joint.axis;
-  const canReverseAxis = axis.every(value => String(value).trim() !== '' && Number.isFinite(Number(value)));
-
-  // 仅展示当前运动类型适用的数值，量纲随旋转或直线运动切换。
-  const limitField = (key, label, unit) => (
-    <NumberField
-      label={label}
-      unit={unit}
-      value={draft?.[key] ?? joint.limit?.[key]}
-      onChange={value => onChange({ [key]: value })}
-    />
-  );
+  const canReverseAxis = axis.every(Number.isFinite);
+  const saveInstantly = changes => {
+    try {
+      onSave(changes);
+    } catch (error) {
+      onSaveError(error.message);
+    }
+  };
+  const limit = (name, label, unit) => ({ name, label, unit, value: joint.limit?.[name] });
+  const positionUnit = linear ? 'm' : 'rad';
 
   return (
-    <form className="inspection-editor" aria-label={`关节参数 ${joint.name}`} onSubmit={event => {
-      event.preventDefault();
-      if (canApply) onApply();
-    }}>
+    <section className="inspection-editor" aria-label={'关节参数 ' + joint.name}>
       <h3>关节参数</h3>
       <label className="inspection-editor-field">
         <span>关节类型</span>
-        <select value={type} onChange={event => onChange({ type: event.target.value })}>
+        <select value={type} onChange={event => saveInstantly({ type: event.target.value })}>
           {!knownType && <option value={type}>{type || '未指定'}</option>}
           {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{value} · {label}</option>)}
         </select>
@@ -166,31 +180,35 @@ export function JointEditForm({ joint, draft, onChange, canApply, onApply, onCan
       {(hasMotionLimits || type === 'planar') && (
         <VectorField
           label={type === 'planar' ? '平面法向' : '运动轴向'}
-          components={XYZ}
-          values={axis}
-          onChange={values => onChange({ axis: values })}
+          components={XYZ} values={axis}
+          onSave={axis => onSave({ axis })} onSaveError={onSaveError}
           accessory={(
-            <button type="button" className="inspection-text-button" disabled={!canReverseAxis} onClick={() => onChange({
-              axis: axis.map(value => -Number(value)),
-            })}>反转轴向</button>
+            <button type="button" className="inspection-text-button" disabled={!canReverseAxis}
+              onClick={() => saveInstantly({ axis: axis.map(value => -value) })}>反转轴向</button>
           )}
         />
       )}
-      <VectorField label="位置" unit="m" components={XYZ} values={draft?.origin ?? joint.origin} onChange={values => onChange({ origin: values })} />
-      <VectorField label="姿态 RPY" unit="rad" components={RPY} values={draft?.rpy ?? joint.rpy} onChange={values => onChange({ rpy: values })} />
+      <VectorField label="位置" unit="m" components={XYZ} values={joint.origin}
+        onSave={origin => onSave({ origin })} onSaveError={onSaveError} />
+      <VectorField label="姿态 RPY" unit="rad" components={RPY} values={joint.rpy}
+        onSave={rpy => onSave({ rpy })} onSaveError={onSaveError} />
       {hasMotionLimits && (
-        <fieldset className="inspection-editor-fields">
+        <fieldset className="inspection-editor-fields" key={type}>
           <legend>运动限制</legend>
+          {hasPositionLimits && <NumberFields
+            layout="inspection-editor-pair"
+            fields={[limit('lower', '下限', positionUnit), limit('upper', '上限', positionUnit)]}
+            onSave={onSave} onSaveError={onSaveError}
+          />}
           <div className="inspection-editor-pair">
-            {hasPositionLimits && limitField('lower', '下限', linear ? 'm' : 'rad')}
-            {hasPositionLimits && limitField('upper', '上限', linear ? 'm' : 'rad')}
-            {limitField('effort', linear ? '最大推力' : '最大力矩', linear ? 'N' : 'N·m')}
-            {limitField('velocity', '最大速度', linear ? 'm/s' : 'rad/s')}
+            <NumberFields fields={[limit('effort', linear ? '最大推力' : '最大力矩', linear ? 'N' : 'N·m')]}
+              onSave={onSave} onSaveError={onSaveError} />
+            <NumberFields fields={[limit('velocity', '最大速度', linear ? 'm/s' : 'rad/s')]}
+              onSave={onSave} onSaveError={onSaveError} />
           </div>
           {type === 'continuous' && <p className="inspection-editor-help">连续旋转关节没有位置上下限。</p>}
         </fieldset>
       )}
-      <EditorActions canApply={canApply} onCancel={onCancel} />
-    </form>
+    </section>
   );
 }

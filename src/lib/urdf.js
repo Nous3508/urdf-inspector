@@ -351,6 +351,11 @@ export function defaultJointRange(joint) {
   return joint.type === 'prismatic' ? [-0.1, 0.1] : [-Math.PI, Math.PI];
 }
 
+// 单个坐标系的显示设置优先于全局默认，名称允许与对象原型属性同名。
+export function isLinkFrameVisible(name, overrides, defaultVisible) {
+  return overrides && Object.hasOwn(overrides, name) ? overrides[name] : defaultVisible;
+}
+
 export function isMeshPath(path) {
   const extension = path.split('?')[0].split('.').pop()?.toLowerCase();
   return MESH_EXTENSIONS.includes(extension);

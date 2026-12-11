@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FileCode2, FolderOpen, Gauge, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, Play, RefreshCw, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, Wifi, WifiOff, X } from 'lucide-react';
+import { Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FileCode2, FolderOpen, Gauge, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, Play, RefreshCw, RotateCcw, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, Wifi, WifiOff, X } from 'lucide-react';
 import { DiagnosticPanel, JointMotion, PaneDivider, SceneTree } from './components/InspectionPanels';
 import { LinkEditForm, JointEditForm } from './components/PropertyEditors';
 import RobotViewport from './components/RobotViewport';
 import AiPlanModal from './components/AiPlanModal';
+import ExportReview from './components/ExportReview';
 import Markdown from './lib/markdown';
 import { buildAssetUrls, decodeText, readFolderFiles, readInputFile, revokeAssetUrls } from './lib/archive';
 import { loadModelFile, MODEL_EXTENSIONS } from './lib/model-file';
-import { defaultJointRange, parseUrdf, createAssetIndex, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, rotateJointLocalX } from './lib/urdf';
+import { defaultJointRange, parseUrdf, createAssetIndex, resolveAssetPath, updateUrdfJoint, updateUrdfLinkMass, rotateJointLocalX, isLinkFrameVisible } from './lib/urdf';
 import { ASSISTANT_SCHEMA, parseAssistantResponse, requestsModelEdit } from './lib/ai-plan';
 import JSZip from 'jszip';
 import { DEMO_URDF, START_POSE } from './lib/demo-robot';
@@ -226,7 +227,7 @@ function SettingsPage({
             <div className="settings-toggle-list">
               <label className="settings-toggle-row"><span><Grid3X3 size={14} />显示网格</span><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /><i /></label>
               <label className="settings-toggle-row"><span><CircleHelp size={14} />显示方向标</span><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /><i /></label>
-              <label className="settings-toggle-row"><span><Layers3 size={14} />显示 Link 坐标系</span><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /><i /></label>
+              <label className="settings-toggle-row"><span><Layers3 size={14} />显示全部 Link 坐标系</span><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /><i /></label>
             </div>
             <div className="settings-info"><strong>坐标约定</strong><span>直接匹配 URDF 坐标系，XY 为水平面，Z 轴朝上。</span></div>
           </div>
@@ -625,12 +626,16 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
       <button type="button" className="ai-quick" onClick={() => ask('请生成当前 URDF 的验证报告，按问题、影响和修改建议分组。', reportMarkdown(report), '生成验证报告')} disabled={!report || busy}><Sparkles size={12} />生成验证报告</button>
       <button type="button" className="ai-quick" onClick={() => ask(buildJointReviewPrompt(report), buildJointReviewLocal(report), '复核关节类型')} disabled={!report || busy}><Bot size={12} />复核关节类型</button>
     </div>
-    {attachment && <div className="ai-attachment"><img src={attachment.dataUrl} alt="待发送图片" /><span>{attachment.name}</span><button type="button" aria-label="移除图片" onClick={() => setAttachment(null)}><X size={12} /></button></div>}
     {imageError && <div className="ai-table-error" role="alert">{imageError}</div>}
     <form className="chat-input" onSubmit={event => { event.preventDefault(); ask(); }}>
-      <button type="button" className="chat-attach" title="添加图片" aria-label="添加图片" disabled={!deepseek || busy} onClick={() => imageInputRef.current?.click()}><ImagePlus size={14} /></button>
+      {attachment && <div className="ai-attachment">
+        <img src={attachment.dataUrl} alt="待发送图片" />
+        <span title={attachment.name}>{attachment.name}</span>
+        <button type="button" aria-label="移除图片" onClick={() => setAttachment(null)}><X size={12} /></button>
+      </div>}
+      <button type="button" className="chat-attach" title="添加图片" aria-label="添加图片" disabled={!deepseek || busy} onClick={() => imageInputRef.current?.click()}><ImagePlus size={16} /></button>
       <textarea
-        rows={2}
+        rows={1}
         aria-label="给助手的消息"
         value={question}
         onChange={event => setQuestion(event.target.value)}
@@ -641,7 +646,7 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
         }}
         placeholder={deepseek ? '输入问题或修改要求…' : '输入 URDF 问题…'}
       />
-      <button type="submit" aria-label="发送消息" disabled={busy || (!question.trim() && !attachment)}><Play size={14} /></button>
+      <button type="submit" title="发送消息" aria-label="发送消息" disabled={busy || (!question.trim() && !attachment)}><Send size={16} /></button>
     </form>
     <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event => { loadImage(event.target.files?.[0]); event.target.value = ''; }} />
     <button type="button" className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{deepseek ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button>
@@ -705,23 +710,6 @@ function jointDraftChanges(joint, draft) {
   }));
 }
 
-function editableJointDraftChanges(joint, draft) {
-  const changes = jointDraftChanges(joint, draft);
-  const type = draft?.type ?? joint.type;
-  const usesLimits = ['revolute', 'continuous', 'prismatic'].includes(type);
-  // 运动类型决定本次提交的字段。切换类型前填的隐藏数值不应写回 XML。
-  if (!usesLimits && type !== 'planar') delete changes.axis;
-  if (!usesLimits || type === 'continuous') {
-    delete changes.lower;
-    delete changes.upper;
-  }
-  if (!usesLimits) {
-    delete changes.effort;
-    delete changes.velocity;
-  }
-  return changes;
-}
-
 function validateJointDraft(joint, changes) {
   const vectors = { axis: '轴向', origin: '位置', rpy: '姿态 RPY' };
   for (const [key, label] of Object.entries(vectors)) {
@@ -754,7 +742,8 @@ export default function App() {
   const [previewError, setPreviewError] = useState('');
   const [dragActive, setDragActive] = useState(false);
   const [workspace, setWorkspace] = useState(null);
-  const [urdfText, setUrdfText] = useState('');
+  // 质量和惯量修改不影响三维几何，只有姿态或关节定义变化才重新载入视口。
+  const [{ urdfText, viewportUrdf }, setDescription] = useState({ urdfText: '', viewportUrdf: '' });
   const [urdfPath, setUrdfPath] = useState('');
   const [staticReport, setStaticReport] = useState(null);
   const [meshIssues, setMeshIssues] = useState([]);
@@ -793,11 +782,9 @@ export default function App() {
   });
   const [apiBaseUrl, setApiBaseUrl] = useState(() => readStored('urdf-inspector-api-base', DEFAULT_API_BASE));
   const [rememberApiKey, setRememberApiKey] = useState(() => Boolean(readStored('urdf-inspector-deepseek-key', '')));
-  const [massDrafts, setMassDrafts] = useState({});
   const [massScaleInertia, setMassScaleInertia] = useState({});
-  const [linkFlipDrafts, setLinkFlipDrafts] = useState({});
-  const [jointDrafts, setJointDrafts] = useState({});
   const [dirty, setDirty] = useState(false);
+  const [exportReviewOpen, setExportReviewOpen] = useState(false);
   const importRequestRef = useRef(0);
   const activeWorkspaceRef = useRef(null);
   const editRevisionRef = useRef(0);
@@ -808,17 +795,8 @@ export default function App() {
 
   useEffect(() => () => revokeAssetUrls(assetUrls), [assetUrls]);
 
-  const hasMassDraft = useCallback(link => !sameDraftNumber(massDrafts[link.name], link.mass), [massDrafts]);
-  const hasLinkDraft = useCallback(link => Boolean(link && (hasMassDraft(link) || linkFlipDrafts[link.name] === true)), [hasMassDraft, linkFlipDrafts]);
-  const hasJointDraft = useCallback(joint => Boolean(joint && Object.keys(editableJointDraftChanges(joint, jointDrafts[joint.name])).length), [jointDrafts]);
-  // 两个属性面板的草稿都留在工作区内，由同一套导入、导出和关闭保护检查。
-  const pendingDrafts = useMemo(
-    () => Boolean(staticReport && (staticReport.links.some(hasLinkDraft) || staticReport.joints.some(hasJointDraft))),
-    [staticReport, hasLinkDraft, hasJointDraft],
-  );
-
   useEffect(() => {
-    unsavedRef.current = dirty || pendingDrafts;
+    unsavedRef.current = dirty;
     if (!unsavedRef.current) return undefined;
     const handleBeforeUnload = event => {
       event.preventDefault();
@@ -826,7 +804,7 @@ export default function App() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [dirty, pendingDrafts]);
+  }, [dirty]);
 
   useEffect(() => {
     const handleFullscreenChange = () => setFullscreen(document.fullscreenElement !== null);
@@ -930,7 +908,7 @@ export default function App() {
   }, []);
 
   const confirmWorkspaceReplacement = useCallback(() => {
-    return !unsavedRef.current || window.confirm('当前有未应用或未导出的修改。确定放弃这些修改并打开新模型？');
+    return !unsavedRef.current || window.confirm('当前有未导出的修改。确定放弃这些修改并打开新模型？');
   }, []);
 
   const loadParsed = useCallback((text, path, files, metadata = {}) => {
@@ -962,6 +940,7 @@ export default function App() {
       fileSize: metadata.fileSize || 0,
       urdfPaths: metadata.urdfPaths || [path],
       preferredUrdf: path,
+      originalReport: parsed,
     };
     const urls = buildAssetUrls(files);
     activeWorkspaceRef.current = nextWorkspace;
@@ -970,7 +949,8 @@ export default function App() {
     setIsolatedJointName('');
     setPreviewModel(null);
     setFolderHint(metadata.showMissing ? new Set(parsed.unresolvedMeshes.map(mesh => mesh.reference)).size : 0);
-    setUrdfText(text);
+    setDescription({ urdfText: text, viewportUrdf: text });
+    setExportReviewOpen(false);
     setUrdfPath(path);
     setStaticReport(parsed);
     setMeshIssues([]);
@@ -980,10 +960,7 @@ export default function App() {
     setExpandedLink('');
     flipRestoreRef.current.clear();
     setDirty(false);
-    setMassDrafts(Object.fromEntries(parsed.links.map(link => [link.name, link.mass ?? ''])));
-    setMassScaleInertia(Object.fromEntries(parsed.links.map(link => [link.name, true])));
-    setLinkFlipDrafts({});
-    setJointDrafts(Object.fromEntries(parsed.joints.map(joint => [joint.name, jointDraftFrom(joint)])));
+    setMassScaleInertia({});
     const values = {};
     parsed.joints.forEach(joint => {
       const [lower, upper] = defaultJointRange(joint);
@@ -1079,7 +1056,8 @@ export default function App() {
       }
       activeWorkspaceRef.current = null;
       setFolderHint(0);
-      setUrdfText('');
+      setDescription({ urdfText: '', viewportUrdf: '' });
+      setExportReviewOpen(false);
       setUrdfPath('');
       setStaticReport(null);
       setWorkspace(null);
@@ -1144,113 +1122,66 @@ export default function App() {
 
   const setJointValue = useCallback((name, value) => setJointValues(current => ({ ...current, [name]: value })), []);
   const setLinkFrame = useCallback((name, visible) => setLinkFrameVisibility(current => ({ ...current, [name]: visible })), []);
-  const setMassDraft = useCallback((name, value) => setMassDrafts(current => ({ ...current, [name]: value })), []);
+  const setAllLinkFrames = useCallback(visible => {
+    // 全局操作覆盖本次导入后逐个设定的显示状态。
+    setShowLinkFrames(visible);
+    setLinkFrameVisibility({});
+  }, []);
   const setMassScale = useCallback((name, value) => setMassScaleInertia(current => ({ ...current, [name]: value })), []);
-  const setLinkFlipDraft = useCallback((name, enabled) => {
-    setLinkFlipDrafts(current => {
-      if ((current[name] === true) === enabled) return current;
-      if (enabled) return { ...current, [name]: true };
-      const next = { ...current };
-      delete next[name];
-      return next;
-    });
-  }, []);
-  const updateJointDraft = useCallback((name, changes) => setJointDrafts(current => ({ ...current, [name]: { ...(current[name] || {}), ...changes } })), []);
-  const isLinkFlipped = useCallback(link => Boolean(link && flipRestoreRef.current.has(link.name)), []);
 
-  // 取消只恢复当前对象的草稿，已经应用到 XML 的修改和其他对象的草稿均保留。
-  const discardLinkDraft = useCallback(link => {
-    setMassDraft(link.name, link.mass ?? '');
-    setMassScale(link.name, true);
-    setLinkFlipDraft(link.name, false);
-  }, [setLinkFlipDraft, setMassDraft, setMassScale]);
-  const discardJointDraft = useCallback(joint => {
-    setJointDrafts(current => ({ ...current, [joint.name]: jointDraftFrom(joint) }));
-  }, []);
-
-  // 调用方先在局部构造完整 XML，只有所有写入成功后才更新工作区、诊断和导出状态。
-  const applyEditedXml = useCallback((nextXml, message) => {
+  // 校验和 XML 序列化成功后，才一起更新诊断、视口和导出数据。
+  const applyEditedXml = useCallback((nextXml, { message, affectsViewport = true } = {}) => {
     if (nextXml === urdfText) return null;
     const nextReport = parseUrdf(nextXml, assetIndex, urdfPath);
     editRevisionRef.current += 1;
-    setUrdfText(nextXml);
+    unsavedRef.current = true;
+    setDescription(previous => ({ urdfText: nextXml, viewportUrdf: affectsViewport ? nextXml : previous.viewportUrdf }));
     setStaticReport(nextReport);
     setDirty(true);
-    setNotice(message);
+    if (message) setNotice(message);
     return nextReport;
   }, [assetIndex, urdfPath, urdfText]);
-  const syncCommittedJoint = useCallback((previousJoint, nextJoint, fields, { preservePending = false, replaceDraft = false } = {}) => {
-    if (!previousJoint || !nextJoint) return;
-    const nextDraft = jointDraftFrom(nextJoint);
-    const committed = new Set([...fields, ...Object.keys(jointDraftChanges(previousJoint, nextDraft))]);
-    // 类型切换可能同时改写限位。翻转来自 Link 面板，应保留关节面板里单独输入的草稿。
-    setJointDrafts(current => {
-      if (replaceDraft) return { ...current, [nextJoint.name]: nextDraft };
-      const draft = current[nextJoint.name];
-      const pending = preservePending ? jointDraftChanges(previousJoint, draft) : {};
-      const values = Object.fromEntries([...committed].filter(key => !Object.hasOwn(pending, key)).map(key => [key, nextDraft[key]]));
-      return { ...current, [nextJoint.name]: { ...draft, ...values } };
-    });
-    if (committed.has('type') || committed.has('lower') || committed.has('upper')) {
-      const [lower, upper] = defaultJointRange(nextJoint);
-      setJointValues(current => ({
-        ...current,
-        [nextJoint.name]: nextJoint.type === 'fixed' ? 0 : Math.min(Math.max(current[nextJoint.name] ?? 0, lower), upper),
-      }));
-    }
+
+  // 新限位或类型可能令当前试动值超出范围，保存定义时同时收敛试动值。
+  const syncJointPreview = useCallback((joint, fields) => {
+    if (!joint || !fields.some(field => ['type', 'lower', 'upper'].includes(field))) return;
+    const [lower, upper] = defaultJointRange(joint);
+    setJointValues(current => ({
+      ...current,
+      [joint.name]: joint.type === 'fixed' ? 0 : Math.min(Math.max(current[joint.name] ?? 0, lower), upper),
+    }));
   }, []);
-  const applyLinkEdits = useCallback((link, incoming, flip = false) => {
+  const saveLinkMass = (link, value) => {
+    if (sameDraftNumber(value, link.mass)) return;
+    const scale = massScaleInertia[link.name] !== false;
+    const nextXml = updateUrdfLinkMass(urdfText, link.name, value, scale);
+    applyEditedXml(nextXml, { affectsViewport: false });
+  };
+  const flipLink = (link, joint) => {
     try {
-      const massChanged = hasMassDraft(link);
-      if (!massChanged && !flip) return false;
-      if (flip && !incoming) throw new Error('根 Link 没有父关节，无法翻转其姿态。');
-
-      let nextXml = urdfText;
-      if (massChanged) nextXml = updateUrdfLinkMass(nextXml, link.name, massDrafts[link.name], massScaleInertia[link.name] !== false);
-      const originalPose = flip ? flipRestoreRef.current.get(link.name) : undefined;
-      if (flip) {
-        nextXml = originalPose
-          ? updateUrdfJoint(nextXml, incoming.name, { rpy: originalPose })
-          : rotateJointLocalX(nextXml, incoming.name, Math.PI);
-      }
-      const message = flip
-        ? `${link.name} ${originalPose ? '已恢复原姿态' : '已绕自身 X 轴翻转 180°'}${massChanged ? '，质量修改已应用' : ''}`
-        : `已应用 ${link.name} 的质量修改`;
-      const nextReport = applyEditedXml(nextXml, message);
-      if (!nextReport) return false;
-      if (massChanged) setMassDraft(link.name, nextReport.links.find(item => item.name === link.name)?.mass ?? '');
-      if (flip) {
-        // 只记已提交的姿态，恢复时使用翻转前的读数，避免累计旋转与舍入误差。
-        if (originalPose) flipRestoreRef.current.delete(link.name);
-        else flipRestoreRef.current.set(link.name, [...incoming.rpy]);
-        syncCommittedJoint(incoming, nextReport.joints.find(item => item.name === incoming.name), ['rpy'], { preservePending: true });
-        setLinkFlipDraft(link.name, false);
-      }
-      return true;
+      const previousPose = flipRestoreRef.current.get(link.name);
+      const nextXml = previousPose
+        ? updateUrdfJoint(urdfText, joint.name, { rpy: previousPose })
+        : rotateJointLocalX(urdfText, joint.name, Math.PI);
+      const message = previousPose ? '已恢复原姿态' : '已绕自身 X 轴翻转 180°';
+      if (!applyEditedXml(nextXml, { message: link.name + ' ' + message })) return;
+      // 恢复时使用翻转前的姿态，避免再次旋转产生累计误差。
+      if (previousPose) flipRestoreRef.current.delete(link.name);
+      else flipRestoreRef.current.set(link.name, [...joint.rpy]);
     } catch (error) {
       setNotice(error.message);
-      return false;
     }
-  }, [applyEditedXml, hasMassDraft, massDrafts, massScaleInertia, setLinkFlipDraft, setMassDraft, syncCommittedJoint, urdfText]);
-
-  const applyJointEdits = useCallback(joint => {
-    try {
-      const changes = editableJointDraftChanges(joint, jointDrafts[joint.name]);
-      const fields = Object.keys(changes);
-      if (!fields.length) return false;
-      validateJointDraft(joint, changes);
-      const nextXml = updateUrdfJoint(urdfText, joint.name, changes);
-      const nextReport = applyEditedXml(nextXml, `已应用关节 ${joint.name} 的参数修改`);
-      if (!nextReport) return false;
-      syncCommittedJoint(joint, nextReport.joints.find(item => item.name === joint.name), fields, { replaceDraft: true });
-      // 手工改写姿态后，之前翻转时记录的恢复点已失效。
-      if (fields.includes('rpy')) flipRestoreRef.current.delete(joint.child);
-      return true;
-    } catch (error) {
-      setNotice(error.message);
-      return false;
-    }
-  }, [applyEditedXml, jointDrafts, syncCommittedJoint, urdfText]);
+  };
+  const saveJointFields = (joint, draft) => {
+    const changes = jointDraftChanges(joint, draft);
+    const fields = Object.keys(changes);
+    if (!fields.length) return;
+    validateJointDraft(joint, changes);
+    const nextReport = applyEditedXml(updateUrdfJoint(urdfText, joint.name, changes));
+    if (!nextReport) return;
+    syncJointPreview(nextReport.joints.find(item => item.name === joint.name), fields);
+    if (fields.includes('rpy')) flipRestoreRef.current.delete(joint.child);
+  };
   const applyTablePlan = useCallback(plan => {
     let nextXml = urdfText;
     plan.links.forEach(row => {
@@ -1269,20 +1200,15 @@ export default function App() {
       jointFields.set(row.name, Object.keys(changes));
       nextXml = updateUrdfJoint(nextXml, row.name, changes);
     });
-    const nextReport = applyEditedXml(nextXml, `已应用修改计划 · ${plan.links.length} 个 Link / ${plan.joints.length} 个关节`);
+    const nextReport = applyEditedXml(nextXml, {
+      message: `已应用修改计划 · ${plan.links.length} 个 Link / ${plan.joints.length} 个关节`,
+      affectsViewport: jointFields.size > 0,
+    });
     if (!nextReport) throw new Error('计划与当前参数相同。');
-    if (plan.links.length) {
-      const editedNames = new Set(plan.links.map(row => row.name));
-      setMassDrafts(current => ({
-        ...current,
-        ...Object.fromEntries(nextReport.links.filter(link => editedNames.has(link.name)).map(link => [link.name, link.mass ?? ''])),
-      }));
-    }
-    const previousJoints = new Map(report.joints.map(joint => [joint.name, joint]));
     for (const joint of nextReport.joints) {
-      if (jointFields.has(joint.name)) syncCommittedJoint(previousJoints.get(joint.name), joint, jointFields.get(joint.name));
+      if (jointFields.has(joint.name)) syncJointPreview(joint, jointFields.get(joint.name));
     }
-  }, [applyEditedXml, report, syncCommittedJoint, urdfText]);
+  }, [applyEditedXml, report, syncJointPreview, urdfText]);
   const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
   const isolatedJoint = isolatedJointName && report?.joints.find(joint => joint.name === isolatedJointName);
   const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
@@ -1290,34 +1216,32 @@ export default function App() {
   const sceneFile = previewModel ? previewModel.name : workspace?.fileName || '';
 
   const downloadEditedPackage = async () => {
-    if (!workspace || !urdfText) return;
-    if (pendingDrafts) {
-      setNotice('还有未应用的参数修改，请应用后再导出。');
-      return;
+    if (!workspace || !urdfText) throw new Error('当前没有可导出的模型。');
+    // 仅导出用户确认的这份 XML。打包期间如果收到新模型或新版本，停止下载。
+    const revision = editRevisionRef.current;
+    const zip = new JSZip();
+    workspace.files.forEach((data, path) => zip.file(path, path === urdfPath ? urdfText : data));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    if (activeWorkspaceRef.current !== workspace || editRevisionRef.current !== revision) {
+      throw new Error('模型已更新，请重新核对修改后再导出。');
     }
-    try {
-      const revision = editRevisionRef.current;
-      const zip = new JSZip();
-      workspace.files.forEach((data, path) => zip.file(path, path === urdfPath ? urdfText : data));
-      const blob = await zip.generateAsync({ type: 'blob' });
-      if (activeWorkspaceRef.current !== workspace) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${workspace.fileName.replace(/\.zip$/i, '')}-edited.zip`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      if (!window.chrome?.webview && editRevisionRef.current === revision) setDirty(false);
-      setNotice('已发起修改包下载');
-    } catch (error) {
-      setNotice(`导出失败：${error.message}`);
-    }
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${workspace.fileName.replace(/\.zip$/i, '')}-edited.zip`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    if (!window.chrome?.webview) setDirty(false);
+    setNotice('已发起修改包下载');
   };
 
   const [treeCollapsed, setTreeCollapsed] = useState(() => window.matchMedia('(max-width: 1040px)').matches);
   const inspectorHeadingRef = useRef(null);
   const selectedRecord = report?.links.find(link => link.name === selectedLink);
   const incomingJoint = selectedRecord && report?.joints.find(joint => joint.child === selectedRecord.name);
+  const allLinkFramesVisible = report?.links.length
+    ? report.links.every(link => isLinkFrameVisible(link.name, linkFrameVisibility, showLinkFrames))
+    : showLinkFrames;
   const inspectorView = showDiagnostics ? 'diagnostics' : secondaryPanel === 'ai' ? 'assistant' : sidebarTab === 'raw' ? 'source' : 'properties';
   const issueCount = (metrics?.errors || 0) + (metrics?.warnings || 0);
   const checkState = metrics?.errors ? 'danger' : meshStatus?.pending ? 'idle' : metrics?.warnings ? 'warning' : report ? 'ready' : 'idle';
@@ -1338,20 +1262,7 @@ export default function App() {
     });
   }
 
-  // 表单常驻。只在离开当前属性对象时确认丢弃草稿，预览动作仍可随时使用。
-  function leavePropertyDraft() {
-    if (inspectorView !== 'properties') return true;
-    const link = sidebarTab === 'links' ? selectedRecord : null;
-    const joint = sidebarTab === 'joints' ? currentJoint : null;
-    const draftChanged = link ? hasLinkDraft(link) : hasJointDraft(joint);
-    if (draftChanged && !window.confirm('当前参数还未应用。放弃这些修改并继续切换吗？')) return false;
-    if (link) discardLinkDraft(link);
-    if (joint) discardJointDraft(joint);
-    return true;
-  }
-
   function setInspectorView(view, reveal = false) {
-    if (view !== 'properties' && !leavePropertyDraft()) return;
     setShowDiagnostics(view === 'diagnostics');
     setSecondaryPanel(view === 'assistant' ? 'ai' : 'diagnostics');
     if (view === 'source') setSidebarTab('raw');
@@ -1360,7 +1271,6 @@ export default function App() {
   }
 
   function selectLink(name, focusHeading = false) {
-    if ((sidebarTab !== 'links' || selectedRecord?.name !== name) && !leavePropertyDraft()) return;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('links');
@@ -1371,7 +1281,6 @@ export default function App() {
   }
 
   function selectJoint(name, focusHeading = false) {
-    if ((sidebarTab !== 'joints' || currentJoint?.name !== name) && !leavePropertyDraft()) return false;
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('joints');
@@ -1379,13 +1288,13 @@ export default function App() {
     setExpandedLink('');
     if (isolatedJointName !== name) setIsolatedJointName('');
     if (focusHeading) revealInspector(true);
-    return true;
   }
 
   function toggleJointIsolation(name) {
     if (isolatedJointName === name) {
       setIsolatedJointName('');
-    } else if (selectJoint(name)) {
+    } else {
+      selectJoint(name);
       setIsolatedJointName(name);
     }
   }
@@ -1415,7 +1324,7 @@ export default function App() {
       renderMode={renderMode} setRenderMode={setRenderMode}
       showGrid={showGrid} setShowGrid={setShowGrid}
       showAxes={showAxes} setShowAxes={setShowAxes}
-      showLinkFrames={showLinkFrames} setShowLinkFrames={setShowLinkFrames}
+      showLinkFrames={allLinkFramesVisible} setShowLinkFrames={setAllLinkFrames}
       apiProvider={apiProvider} setApiProvider={setApiProvider}
       apiKey={apiKey} setApiKey={setApiKey}
       apiModel={apiModel} setApiModel={setApiModel}
@@ -1442,7 +1351,7 @@ export default function App() {
               </div>
             </details>
           </div>
-          {dirty && <button type="button" className="inspection-button inspection-primary header-export" title="导出修改后的 URDF 压缩包" onClick={downloadEditedPackage}><Download size={16} /><span>导出修改</span></button>}
+          {dirty && <button type="button" className="inspection-button inspection-primary header-export" title="导出修改后的 URDF 压缩包" onClick={() => setExportReviewOpen(true)}><Download size={16} /><span>导出修改</span></button>}
           {report && <button type="button" className="inspection-button diagnostics-trigger" aria-label="打开诊断结果" aria-pressed={showDiagnostics} onClick={() => setInspectorView('diagnostics', true)}><Gauge size={17} /><span>诊断</span>{issueCount > 0 && <b className={metrics.errors ? 'alert-count danger' : 'alert-count warning'}>{issueCount}</b>}</button>}
           <div className="inspection-utilities">
             <button type="button" className="inspection-icon theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? '切换浅色主题' : '切换深色主题'} aria-label={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
@@ -1486,12 +1395,12 @@ export default function App() {
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false); }}
             onDrop={handleModelDrop}>
             {/* 启动版样例共用渲染器，模型状态和选择事件只交给已打开的文件。 */}
-            <RobotViewport urdfText={showWelcome ? DEMO_URDF : urdfText} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
+            <RobotViewport urdfText={showWelcome ? DEMO_URDF : viewportUrdf} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
               jointValues={showWelcome ? START_POSE : jointValues} renderMode={showWelcome ? 'edges' : renderMode}
               showcase={showWelcome} showGrid={showWelcome || showGrid} showAxes={!showWelcome && showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
               onError={showWelcome ? undefined : handleViewportError} expectedMeshCount={expectedMeshCount}
               onMeshLoad={showWelcome ? undefined : handleMeshLoad} onMeshError={showWelcome ? undefined : handleMeshError} onMeshStatus={showWelcome ? undefined : handleMeshStatus}
-              showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={linkFrameVisibility} theme={theme} highlightedLink={showWelcome ? '' : selectedLink}
+              showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={showWelcome ? null : linkFrameVisibility} theme={theme} highlightedLink={showWelcome ? '' : selectedLink}
               highlightedJoint={expandedLink ? '' : currentJoint?.name} isolatedJoint={isolatedJoint?.name} onSelectLink={showWelcome ? undefined : selectLink} />
             {/* 工具列在视口之内，全屏时仍能选择显示模式或退出。 */}
             {currentName && <div className="inspection-viewport-tools" role="group" aria-label="模型视图工具">
@@ -1505,7 +1414,7 @@ export default function App() {
                 <div className="inspection-menu">
                   <label><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /> 地面网格</label>
                   <label><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /> 方向标</label>
-                  {!previewModel && <label><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /> Link 坐标系</label>}
+                  {!previewModel && <label><input type="checkbox" checked={allLinkFramesVisible} onChange={event => setAllLinkFrames(event.target.checked)} /> 显示全部 Link 坐标系</label>}
                 </div>
               </details>
             </div>}
@@ -1556,27 +1465,29 @@ export default function App() {
                     <div><span>Link</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{selectedRecord.name}</h2></div>
                   </div>
                   {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span className="inspection-related-object"><small>查看父关节</small><span>{incomingJoint.name}</span></span><ChevronRight size={15} /></button>}
+                  {/* 坐标系是视口开关，保持在可保存的模型参数外。 */}
+                  <label className="inspection-frame-toggle">
+                    <span>显示此 Link 坐标系</span>
+                    <input type="checkbox" role="switch"
+                      checked={isLinkFrameVisible(selectedRecord.name, linkFrameVisibility, showLinkFrames)}
+                      onChange={event => setLinkFrame(selectedRecord.name, event.target.checked)} />
+                  </label>
                   <LinkEditForm
+                    key={workspace.id + ':' + selectedRecord.name}
                     link={selectedRecord}
-                    mass={massDrafts[selectedRecord.name]}
                     scaleInertia={massScaleInertia[selectedRecord.name] !== false}
-                    onMassChange={value => setMassDraft(selectedRecord.name, value)}
+                    onMassSave={value => saveLinkMass(selectedRecord, value)}
                     onScaleChange={value => setMassScale(selectedRecord.name, value)}
                     canFlip={Boolean(incomingJoint)}
-                    flipRequested={linkFlipDrafts[selectedRecord.name] === true}
-                    flipLabel={isLinkFlipped(selectedRecord) ? '恢复翻转前姿态' : undefined}
-                    onFlipChange={value => setLinkFlipDraft(selectedRecord.name, value)}
-                    canApply={hasLinkDraft(selectedRecord)}
-                    onApply={() => applyLinkEdits(selectedRecord, incomingJoint, linkFlipDrafts[selectedRecord.name] === true)}
-                    onCancel={() => discardLinkDraft(selectedRecord)}
-                  >
-                    <dl className="inspection-field-grid">
-                      <div><dt>可视几何</dt><dd>{selectedRecord.visual ? '已配置' : '缺失'}</dd></div>
-                      <div><dt>碰撞几何</dt><dd>{selectedRecord.collision ? '已配置' : '缺失'}</dd></div>
-                      {selectedRecord.meshes.length > 0 && <div><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
-                    </dl>
-                    <label className="inspection-frame-toggle"><input type="checkbox" checked={showLinkFrames && linkFrameVisibility[selectedRecord.name] !== false} onChange={event => { if (event.target.checked) setShowLinkFrames(true); setLinkFrame(selectedRecord.name, event.target.checked); }} /> 显示此 Link 坐标系</label>
-                  </LinkEditForm>
+                    flipped={flipRestoreRef.current.has(selectedRecord.name)}
+                    onFlip={() => flipLink(selectedRecord, incomingJoint)}
+                    onSaveError={setNotice}
+                  />
+                  <dl className="inspection-field-grid">
+                    <div><dt>可视几何</dt><dd className={selectedRecord.visual ? 'inspection-geometry-ready' : undefined}>{selectedRecord.visual ? <><CheckCircle2 size={12} />已配置</> : '缺失'}</dd></div>
+                    <div><dt>碰撞几何</dt><dd className={selectedRecord.collision ? 'inspection-geometry-ready' : undefined}>{selectedRecord.collision ? <><CheckCircle2 size={12} />已配置</> : '缺失'}</dd></div>
+                    {selectedRecord.meshes.length > 0 && <div><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
+                  </dl>
                 </> : currentJoint ? <>
                   <div className="inspection-object-heading">
                     <div><span>关节</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div>
@@ -1588,12 +1499,10 @@ export default function App() {
                   {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span className="inspection-related-object"><small>查看子 Link</small><span>{selectedRecord.name}</span></span><ChevronRight size={15} /></button>}
                   <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
                   <JointEditForm
+                    key={workspace.id + ':' + currentJoint.name}
                     joint={currentJoint}
-                    draft={jointDrafts[currentJoint.name]}
-                    onChange={changes => updateJointDraft(currentJoint.name, changes)}
-                    canApply={hasJointDraft(currentJoint)}
-                    onApply={() => applyJointEdits(currentJoint)}
-                    onCancel={() => discardJointDraft(currentJoint)}
+                    onSave={changes => saveJointFields(currentJoint, changes)}
+                    onSaveError={setNotice}
                   />
                 </> : <p className="inspection-panel-empty">从结构树选择 Link 或关节，也可以直接点击模型。</p>}
               </div>}
@@ -1606,10 +1515,14 @@ export default function App() {
         <span className="inspection-footer-state">
           <i className={'status-dot ' + checkState} />
           {checkLabel || (previewModel ? '单文件预览' : '等待打开文件')}
-          {dirty && <b>未导出修改</b>}{pendingDrafts && <b>有未应用参数</b>}
+          {dirty && <b>未导出修改</b>}
         </span>
         {meshStatus?.expected > 0 && <span className="inspection-footer-mesh">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ' · ' + meshStatus.failed + ' 个失败' : ''}</span>}
       </footer>
+      {exportReviewOpen && workspace && <ExportReview
+        original={workspace.originalReport} current={staticReport}
+        onConfirm={downloadEditedPackage} onClose={() => setExportReviewOpen(false)}
+      />}
       {notice && <div className="notice-toast inspection-toast" role="status"><Info size={16} /><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={15} /></button></div>}
     </div>
   </>;

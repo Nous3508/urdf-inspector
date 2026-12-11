@@ -118,36 +118,49 @@
   white-space: normal;
 }
 .inspection-properties .ai-panel .ai-quick svg { flex: none; color: var(--wb-accent); }
-.inspection-properties .ai-panel .chat-input { display: grid; grid-template-columns: 33px minmax(0, 1fr) 33px; align-items: end; gap: 4px; }
+/* 三个控件共用一层外框。长内容撑高输入区，达到上限后在输入框内滚动。 */
+.inspection-properties .ai-panel .chat-input {
+  --chat-control-size: 36px;
+  display: grid;
+  grid-template-columns: var(--chat-control-size) minmax(0, 1fr) var(--chat-control-size);
+  align-items: end;
+  gap: 5px;
+  padding: 4px;
+  background: var(--wb-raised);
+  border: 1px solid var(--wb-edge);
+  border-radius: var(--wb-radius-surface);
+}
+.inspection-properties .ai-panel .chat-input:focus-within { border-color: var(--wb-accent); }
 .inspection-properties .ai-panel .chat-input textarea {
   width: 100%;
   min-width: 0;
-  padding: 6px 7px;
+  min-height: var(--chat-control-size);
+  max-height: min(26dvh, 136px);
+  padding: 8px 2px;
   color: var(--wb-ink);
-  background: var(--wb-raised);
-  border: 1px solid var(--wb-edge);
-  border-radius: var(--wb-radius-control);
+  background: transparent;
+  border: 0;
+  outline: 0;
   font: inherit;
+  line-height: 20px;
+  field-sizing: content;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.inspection-properties .ai-panel .chat-input textarea {
-  min-height: 44px;
-  max-height: min(36dvh, 180px);
-  resize: vertical;
-  line-height: 1.35;
-}
-.inspection-properties .ai-panel .chat-input textarea:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
 .inspection-properties .ai-panel .chat-input textarea::placeholder { color: var(--wb-muted); }
-.inspection-properties .ai-panel .chat-input textarea:focus { border-color: var(--wb-accent); }
-.inspection-properties .ai-panel .chat-input button {
-  width: 33px;
-  height: 34px;
+.inspection-properties .ai-panel .chat-input > button {
+  width: var(--chat-control-size);
+  height: var(--chat-control-size);
   padding: 0;
-  color: var(--wb-primary-ink);
-  background: var(--wb-primary);
-  border: 1px solid var(--wb-primary);
+  border: 0;
   border-radius: var(--wb-radius-control);
 }
-.inspection-properties .ai-panel .chat-input .chat-attach { color: var(--wb-muted); background: transparent; border-color: var(--wb-edge); }
+.inspection-properties .ai-panel .chat-attach { color: var(--wb-muted); background: transparent; }
+.inspection-properties .ai-panel .chat-attach:hover:not(:disabled) { color: var(--wb-ink); background: var(--wb-panel); }
+.inspection-properties .ai-panel .chat-input > button[type='submit'] { color: var(--wb-primary-ink); background: var(--wb-primary); }
+.inspection-properties .ai-panel .chat-input > button[type='submit']:hover:not(:disabled) { filter: brightness(1.09); }
+.inspection-properties .ai-panel .chat-input > button[type='submit']:disabled { color: var(--wb-muted); background: transparent; }
 .inspection-properties .ai-panel .ai-settings-link {
   align-self: flex-start;
   min-height: 28px;
@@ -158,19 +171,22 @@
   border: 0;
   font-size: 11px;
 }
-.inspection-properties .ai-panel :is(.ai-quick, .chat-attach):hover:not(:disabled) { background: var(--wb-raised); color: var(--wb-ink); }
+.inspection-properties .ai-panel .ai-quick:hover:not(:disabled) { background: var(--wb-raised); color: var(--wb-ink); }
 .inspection-properties .ai-panel .ai-settings-link:hover { text-decoration: underline; }
 .inspection-properties .ai-panel button:disabled { opacity: .5; cursor: not-allowed; }
 .inspection-properties .ai-panel .ai-attachment {
+  grid-column: 1 / -1;
+  justify-self: start;
   min-width: 0;
+  max-width: 100%;
   margin: 0;
   color: var(--wb-ink);
-  background: var(--wb-raised);
+  background: var(--wb-panel);
   border-color: var(--wb-edge);
   border-radius: var(--wb-radius-control);
 }
 .inspection-properties .ai-panel .ai-attachment span { color: var(--wb-muted); font-size: 12px; }
-.inspection-properties .ai-panel .ai-attachment button { color: var(--wb-muted); }
+.inspection-properties .ai-panel .ai-attachment button { flex: none; width: 24px; height: 24px; color: var(--wb-muted); }
 .inspection-properties .ai-panel .ai-table-error {
   margin: 0;
   color: var(--wb-alert);

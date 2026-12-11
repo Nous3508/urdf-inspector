@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import JSZip from 'jszip';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -149,15 +150,43 @@ try {
   assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
   console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
 
-  // Link 的展开表单仍以应用为提交边界。返回父关节后，名称和预览应跟随切换。
-  await evaluate(`document.querySelector('.structure-object[title="link_1"]').click()`);
-  await waitFor("!!document.querySelector('.inspection-editor fieldset input[type=checkbox]')");
-  assert(!await evaluate("!!document.querySelector('.inspection-editor select')"), 'Link 参数栏混入了关节定义');
-  await evaluate("document.querySelector('.inspection-editor fieldset input[type=checkbox]').click()");
-  await waitFor("document.querySelector('.inspection-footer')?.innerText.includes('有未应用参数')");
-  assert(!await evaluate("!!document.querySelector('.header-export')"), '暂存翻转不应触发导出按钮');
-  await evaluate("document.querySelector('.inspection-editor-actions button[type=button]').click()");
-  await waitFor("!document.querySelector('.inspection-footer')?.innerText.includes('有未应用参数')");
+  // 通过输入事件进入真正的数字编辑流程，避免直接修改 DOM 造成假阳性。
+  const inputNumber = async (selector, text) => {
+    await evaluate('document.querySelector(' + JSON.stringify(selector) + ').select()');
+    await send('Input.insertText', { text });
+  };
+  const pressEnter = async () => {
+    const event = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+    await send('Input.dispatchKeyEvent', { ...event, type: 'rawKeyDown' });
+    await send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+  };
+
+  await evaluate("document.querySelector('.structure-object[title=link_1]').click()");
+  await waitFor("!!document.querySelector('.inspection-editor-mass input') && !!document.querySelector('.inspection-frame-toggle input')");
+  assert(!await evaluate("!!document.querySelector('.inspection-editor select, .inspection-editor-actions')"), 'Link 参数栏应直接编辑');
+  assert(!await evaluate("document.querySelector('.inspection-frame-toggle input').checked"), '刚导入时局部坐标系应关闭');
+  await evaluate("document.querySelector('.inspection-frame-toggle input').click()");
+  await evaluate("document.querySelector('.structure-object[title=link_2]').click()");
+  assert(!await evaluate("document.querySelector('.inspection-frame-toggle input').checked"), '其他 Link 的坐标系同时被打开');
+  await evaluate("document.querySelector('.structure-object[title=link_1]').click()");
+  assert(await evaluate("document.querySelector('.inspection-frame-toggle input').checked"), '切换回来丢失局部坐标系设置');
+  assert(!await evaluate("!!document.querySelector('.header-export')"), '坐标系是视口设置');
+
+  await inputNumber('.inspection-editor-mass input', '1.75');
+  assert(!await evaluate("!!document.querySelector('.header-export')"), '数字编辑中途不应保存');
+  await pressEnter();
+  await waitFor("!!document.querySelector('.header-export')");
+  await evaluate("document.querySelector('.inspection-link-posture button').click()");
+  await waitFor("document.querySelector('.inspection-link-posture button').innerText === '恢复原姿态'");
+  await evaluate("document.querySelector('.header-export').click()");
+  await waitFor("document.querySelector('.inspection-export-review')?.open");
+  const firstReview = await evaluate("document.querySelector('.inspection-export-body').innerText");
+  assert(firstReview.includes('1.1 kg') && firstReview.includes('1.75 kg') && firstReview.includes('ixx') && firstReview.includes('姿态 RPY'), '清单缺少质量、惯量或姿态');
+  await evaluate("document.querySelector('.inspection-export-actions button').click()");
+  await waitFor("!document.querySelector('.inspection-export-review')");
+  assert(await evaluate("!!document.querySelector('.header-export')"), '取消导出后应保留改动');
+  await evaluate("document.querySelector('.inspection-link-posture button').click()");
+  await waitFor("document.querySelector('.inspection-link-posture button').innerText.includes('翻转 180°')");
 
   // 模拟属性栏的延迟对焦恰好发生在用户打开结构树菜单之后。
   await evaluate(`(() => {
@@ -173,7 +202,32 @@ try {
   })()`);
   await waitFor("!!document.querySelector('.inspection-motion') && !!document.querySelector('.inspection-editor select')");
   await waitFor("document.querySelector('.inspection-object h2')?.innerText === 'joint_1'");
-  console.log('PASS 右栏：默认展开、Link 草稿可取消、父关节切换与预览');
+  // 超出原上限的下限单独提交应报错，同组补齐上限后则可以原子保存。
+  await inputNumber('.inspection-editor-pair input[title="-3.14"]', '4');
+  await pressEnter();
+  await waitFor("document.querySelector('.inspection-editor [role=alert]')?.innerText.includes('运动下限不能大于上限')");
+  await inputNumber('.inspection-editor-pair input[title="3.14"]', '5');
+  await pressEnter();
+  await waitFor("!document.querySelector('.inspection-editor [role=alert]')");
+  await evaluate("document.querySelector('.header-export').click()");
+  await waitFor("document.querySelector('.inspection-export-review')?.open");
+  const review = await evaluate("document.querySelector('.inspection-export-body').innerText");
+  assert(review.includes('4 rad') && review.includes('5 rad') && !review.includes('姿态 RPY'), '导出清单缺少新限位或仍含已经恢复的姿态');
+
+  // 保留真实打包过程，截取用于下载的 Blob 以校验 ZIP 内的源码。
+  await evaluate(`(() => {
+    HTMLAnchorElement.prototype.click = function () {
+      window.downloadedUrdf = fetch(this.href).then(async response =>
+        Array.from(new Uint8Array(await response.arrayBuffer())));
+    };
+    document.querySelector('.inspection-export-actions button:last-child').click();
+  })()`);
+  await waitFor("!document.querySelector('.inspection-export-review, .header-export')");
+  const zipBytes = await evaluate("window.downloadedUrdf");
+  const exportedZip = await JSZip.loadAsync(Uint8Array.from(zipBytes));
+  const exportedXml = await exportedZip.file('demo.urdf').async('string');
+  assert(exportedXml.includes('<mass value="1.75"') && exportedXml.includes('lower="4" upper="5"'), '导出的文件缺少自动保存的参数');
+  console.log('PASS 右栏：局部坐标系、质量自动保存、即时翻转及恢复、限位校验与导出核对');
 
   // Link 行的右键入口关联传入关节，孤立与恢复都不会提交参数。
   await evaluate("document.querySelector('.structure-object[title=link_2]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 110, clientY: 210 }))");
