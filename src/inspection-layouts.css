@@ -1,0 +1,404 @@
+/* 两种布局共用同一棵场景树。首页将操作区让给展品，主题切换仍在顶栏。 */
+:root[data-theme] .inspection-shell[data-welcome='true'] {
+  grid-template-rows: 1fr;
+  background: var(--canvas);
+}
+.inspection-shell[data-welcome='true'] .inspection-header {
+  position: absolute;
+  inset: 22px 28px auto 30px;
+  background: none;
+  padding: 0;
+  border: none;
+  pointer-events: none;
+}
+.inspection-shell[data-welcome='true'] .inspection-header :is(.inspection-utilities, .inspection-brand) {
+  pointer-events: auto;
+}
+.inspection-shell[data-welcome='true'] .inspection-brand {
+  border: 0;
+  gap: 11px;
+}
+.inspection-shell[data-welcome='true'] .inspection-brand .inspection-mark {
+  width: 31px;
+  height: 34px;
+}
+.inspection-shell[data-welcome='true'] .inspection-brand strong {
+  font-size: 18px;
+}
+.inspection-shell[data-welcome='true'] .inspection-open-group,
+.inspection-shell[data-welcome='true'] .inspection-footer {
+  display: none;
+}
+.inspection-shell[data-welcome='true'] .inspection-workspace,
+.inspection-shell[data-welcome='true'] .inspection-workspace > .inspection-viewport.is-welcome,
+.inspection-shell .inspection-viewport .inspection-welcome {
+  background: none;
+}
+.inspection-shell[data-welcome='true'] .is-welcome > .viewport-shell {
+  inset: 2% 0 2% 31%;
+  mask-image: radial-gradient(ellipse 75% 90% at 51% 47%, #000 51%, transparent 95%);
+}
+.inspection-shell .inspection-welcome {
+  justify-content: center;
+  align-items: start;
+  text-align: left;
+  inset: 0;
+  padding-left: clamp(68px, 9vw, 230px);
+}
+.inspection-shell .inspection-welcome h1 {
+  font: 620 clamp(62px, 6.1vw, 124px)/0.98 var(--display);
+  letter-spacing: -0.045em;
+  color: var(--wb-ink);
+}
+.inspection-shell .inspection-welcome p {
+  margin: 30px 0 0;
+  color: var(--wb-muted);
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+.inspection-shell .file-buttons {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 17px 12px;
+  margin: 28px 0 0;
+}
+.inspection-shell .inspection-welcome button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 19px;
+  border: 1px solid var(--wb-edge);
+  background: var(--wb-panel);
+  color: var(--wb-ink);
+  border-radius: 9px;
+  font: 540 15px var(--font);
+}
+.inspection-shell .inspection-welcome button:hover {
+  box-shadow: var(--soft-shadow);
+  border-color: var(--wb-muted);
+}
+.inspection-shell .inspection-welcome .welcome-open {
+  background: var(--wb-primary);
+  color: var(--wb-primary-ink);
+  border-color: transparent;
+}
+.inspection-shell .inspection-welcome .welcome-open:hover {
+  filter: brightness(1.08);
+}
+.inspection-shell .inspection-welcome .welcome-demo {
+  background: none;
+  border: none;
+  color: var(--wb-accent);
+  grid-column: 1/-1;
+  justify-self: start;
+  padding: 0;
+  font-size: 14px;
+  min-height: 30px;
+}
+.inspection-shell .inspection-welcome .welcome-demo:hover {
+  text-decoration: underline;
+  box-shadow: none;
+}
+.inspection-shell .start-hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  position: absolute;
+  right: 36px;
+  bottom: 25px;
+  font-size: 13px;
+  color: var(--wb-muted);
+  pointer-events: none;
+}
+.inspection-shell .start-hint svg:last-of-type {
+  margin-left: 10px;
+}
+.inspection-shell[data-layout='precision'][data-welcome='true'] .inspection-brand strong {
+  display: none;
+}
+.inspection-shell[data-layout='precision'][data-welcome='true'] .inspection-brand {
+  height: 38px;
+}
+.inspection-shell[data-layout='precision'][data-welcome='true'] .inspection-welcome h1 {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+}
+.inspection-shell[data-layout='precision'][data-welcome='true'] .inspection-welcome h1::first-line {
+  color: var(--wb-accent);
+}
+.inspection-viewport.is-welcome .viewport-canvas {
+  cursor: grab;
+}
+.inspection-viewport.is-welcome .viewport-canvas:active {
+  cursor: grabbing;
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome {
+  padding-left: 8vw;
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome h1 {
+  font-size: clamp(36px, 3vw, 56px);
+  letter-spacing: -0.025em;
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome p {
+  margin-top: 15px;
+  font-size: 15px;
+}
+.inspection-shell[data-layout='immersive'] .file-buttons {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+  width: 280px;
+  max-width: 26vw;
+  align-items: stretch;
+  gap: 0;
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome :is(.welcome-demo, .welcome-open, .welcome-folder) {
+  justify-content: flex-start;
+  font-size: 15px;
+  gap: 16px;
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--wb-edge);
+  min-height: 58px;
+  color: var(--wb-ink);
+  background: none;
+  padding: 0;
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome .file-buttons button:hover {
+  color: var(--wb-accent);
+  text-decoration: none;
+  box-shadow: none;
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome .file-buttons button svg:first-child {
+  color: var(--wb-accent);
+}
+.inspection-shell[data-layout='immersive'] .inspection-welcome .file-buttons button svg:nth-child(2) {
+  margin-left: auto;
+}
+
+/* 悬浮侧栏使用统一上下边距，固定外框，切换选中项只滚动内部内容。 */
+.inspection-shell[data-layout='immersive'][data-welcome='false'] {
+  grid-template-rows: 56px minmax(0, 1fr) 32px;
+  background: var(--canvas);
+}
+.inspection-shell[data-layout='immersive'][data-welcome='false']
+  :is(.inspection-workspace, .inspection-header, .inspection-footer, .inspection-viewport:not(:fullscreen)) {
+  background: none;
+  border-color: transparent;
+}
+.inspection-shell[data-layout='immersive'][data-welcome='false'] .inspection-header {
+  padding: 0 24px;
+}
+.inspection-shell[data-layout='immersive'][data-welcome='false'] .inspection-grid {
+  --wb-left-default: clamp(212px, 15.5vw, 260px);
+  --wb-right-default: clamp(338px, 24vw, 395px);
+  --wb-right-min: 312px;
+  margin: 6px 16px;
+}
+.inspection-shell[data-layout='immersive'][data-welcome='false']
+  :is(.inspection-structure, .inspection-properties) {
+  box-shadow: var(--soft-shadow);
+  border: 1px solid var(--wb-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--wb-panel) 93%, transparent);
+  overflow: hidden;
+}
+.inspection-shell[data-layout='immersive'] .inspection-properties:has(.inspection-tabs) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 45px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.inspection-shell[data-layout='immersive'] .inspection-inspector-content {
+  grid-column: 1;
+  grid-row: 1;
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs {
+  grid-column: 2;
+  grid-row: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 8px 0;
+  gap: 8px;
+  background: var(--wb-workspace);
+  border: 0;
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs button {
+  border: 0;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 52px;
+  width: 37px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs button[aria-pressed='true'] {
+  background: var(--wb-select);
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs button svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs i {
+  right: 3px;
+  top: 6px;
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs .assistant-tab {
+  margin-top: auto;
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs {
+  border-left: 1px solid var(--wb-rule);
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs button:hover {
+  background: var(--wb-raised);
+}
+.inspection-shell[data-layout='immersive'] .inspection-tabs button[aria-pressed='true']:hover {
+  background: var(--wb-select);
+}
+.inspection-shell[data-layout='immersive'] .inspection-divider:not(:hover, :focus-visible) {
+  background: transparent;
+}
+.inspection-shell[data-layout='immersive'] .inspection-divider:after {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 32px;
+  top: calc(50% - 16px);
+  border-radius: 2px;
+  background: var(--wb-edge);
+  left: -1px;
+}
+.inspection-shell[data-layout='immersive'] .inspection-viewport-tools {
+  right: 50%;
+  transform: translateX(50%);
+  top: 4px;
+  border-radius: 13px;
+}
+
+/* 设置中的布局示意随主题变色。缩略图不加载模型或开启额外的 WebGL 上下文。 */
+.layout-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+.layout-choices legend {
+  color: var(--wb-muted);
+  font-size: 13px;
+  padding: 0;
+  margin-bottom: 12px;
+}
+.layout-choices button {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 10px 13px;
+  background: var(--wb-panel);
+  color: var(--wb-ink);
+  text-align: left;
+  border: 1px solid var(--wb-edge);
+  border-radius: var(--wb-radius-surface);
+}
+.layout-choices button:hover {
+  border-color: var(--wb-muted);
+}
+.layout-choices button[aria-pressed='true'] {
+  border-color: var(--wb-accent);
+  box-shadow: 0 0 0 1px var(--wb-accent);
+}
+.layout-choices strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 5px 4px 0;
+  font-weight: 620;
+  font-size: 14px;
+}
+.layout-choices small {
+  margin: 0 4px;
+  font-size: 12px;
+  color: var(--wb-muted);
+}
+.layout-choices strong svg {
+  color: var(--wb-accent);
+}
+.layout-sample {
+  --sample-inset: 0px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(100px, 16vh, 162px);
+  overflow: hidden;
+  color: var(--wb-accent);
+  border-radius: 6px;
+  background: var(--canvas);
+  border: 1px solid var(--wb-edge);
+}
+.layout-sample > svg {
+  margin-right: 6%;
+}
+.layout-sample i {
+  position: absolute;
+  top: var(--sample-inset);
+  bottom: var(--sample-inset);
+  background: var(--wb-panel);
+  border: 1px solid var(--wb-edge);
+  border-radius: calc(var(--sample-inset) * 0.55);
+}
+.layout-sample .sample-tree {
+  left: var(--sample-inset);
+  width: 20%;
+}
+.sample-tree:before,
+.sample-inspector:before {
+  content: '';
+  position: absolute;
+  inset: 12% 14% 24%;
+  background: repeating-linear-gradient(to bottom, var(--wb-edge) 0 4px, transparent 4px 13px);
+}
+.sample-tree:after {
+  content: '';
+  position: absolute;
+  inset: calc(12% + 10px) 7% auto;
+  height: 10px;
+  background: var(--wb-select);
+  border-left: 2px solid var(--wb-accent);
+}
+.layout-sample .sample-inspector {
+  right: var(--sample-inset);
+  width: 26%;
+  border-top: 5px solid var(--wb-select);
+}
+.sample-inspector:before {
+  background: repeating-linear-gradient(to bottom, var(--wb-raised) 0 9px, transparent 9px 15px);
+}
+.layout-sample .sample-tools {
+  inset: 8px 29% auto auto;
+  width: 21%;
+  height: 10px;
+  border-radius: 3px;
+}
+[data-choice='immersive'] .layout-sample {
+  --sample-inset: 8px;
+}
+[data-choice='immersive'] .sample-inspector {
+  border-top: 1px solid var(--wb-edge);
+  border-right: 9px solid var(--wb-select);
+}
+[data-choice='immersive'] .sample-tools {
+  right: 43%;
+}
+.inspection-settings .theme-choice-grid button {
+  gap: 8px;
+  align-items: center;
+}
+.inspection-settings .settings-actions {
+  margin-top: 14px;
+  border-top: 1px solid var(--wb-rule);
+  padding-top: 19px;
+}

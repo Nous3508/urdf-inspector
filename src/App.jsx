@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FileCode2, FolderOpen, Gauge, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, Play, RefreshCw, RotateCcw, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Upload, Wifi, WifiOff, X } from 'lucide-react';
+import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, ExternalLink, Eye, EyeOff, FolderOpen, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, RefreshCw, RotateCcw, Send, Settings2, Sparkles, Sun, Tags, Upload, Wifi, WifiOff, X } from 'lucide-react';
 import { DiagnosticPanel, JointMotion, PaneDivider, SceneTree } from './components/InspectionPanels';
 import { LinkEditForm, JointEditForm } from './components/PropertyEditors';
+import { LayoutChoices, BrandMark, Welcome, ModelTitle, ModelStats, RenderModes, InspectorTabs, SelectionHeading, DiagnosticStatus } from './components/WorkbenchControls';
 import RobotViewport from './components/RobotViewport';
 import AiPlanModal from './components/AiPlanModal';
 import ExportReview from './components/ExportReview';
@@ -72,6 +73,8 @@ function formatBytes(bytes) {
 
 function SettingsPage({
   theme, setTheme,
+  layout, setLayout,
+  showLabels, setShowLabels,
   renderMode, setRenderMode,
   showGrid, setShowGrid,
   showAxes, setShowAxes,
@@ -180,6 +183,8 @@ function SettingsPage({
   const resetSettings = () => {
     if (!window.confirm('恢复默认设置？API Key 也会被清除。')) return;
     setTheme('light');
+    setLayout('precision');
+    setShowLabels(true);
     setRenderMode('solid');
     setShowGrid(true);
     setShowAxes(true);
@@ -204,14 +209,15 @@ function SettingsPage({
         {section === 'appearance' && <section className="settings-section">
           <div className="settings-heading"><span className="section-icon"><Sun size={16} /></span><div><h1>外观与主题</h1></div></div>
           <div className="settings-card">
+            <LayoutChoices value={layout} onChange={setLayout} />
             <label>主题模式</label>
             <div className="theme-choice-grid">
-              <button className={theme === 'dark' ? 'selected' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><strong>深色</strong></button>
-              <button className={theme === 'light' ? 'selected' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><strong>浅色</strong></button>
+              <button className={theme === 'dark' ? 'selected' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={15} /><strong>深色</strong></button>
+              <button className={theme === 'light' ? 'selected' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={15} /><strong>浅色</strong></button>
             </div>
             <div className="settings-actions">
               <button className="settings-back" onClick={resetSettings}>恢复默认设置</button>
-              <span className="settings-hint">主题、渲染、视图开关和联网服务都会恢复默认。</span>
+              <span className="settings-hint">布局、主题、渲染、视图开关和联网服务都会恢复默认。</span>
             </div>
           </div>
         </section>}
@@ -225,6 +231,7 @@ function SettingsPage({
               </select>
             </label>
             <div className="settings-toggle-list">
+              <label className="settings-toggle-row"><span><Tags size={14} />选中对象标注</span><input type="checkbox" checked={showLabels} onChange={event => setShowLabels(event.target.checked)} /><i /></label>
               <label className="settings-toggle-row"><span><Grid3X3 size={14} />显示网格</span><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /><i /></label>
               <label className="settings-toggle-row"><span><CircleHelp size={14} />显示方向标</span><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /><i /></label>
               <label className="settings-toggle-row"><span><Layers3 size={14} />显示全部 Link 坐标系</span><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /><i /></label>
@@ -789,9 +796,10 @@ export default function App() {
   const activeWorkspaceRef = useRef(null);
   const editRevisionRef = useRef(0);
   const unsavedRef = useRef(false);
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('urdf-inspector-theme') || 'light'; } catch { return 'light'; }
-  });
+  // 布局与明暗模式分别保存。升级旧版本或偏好值无效时使用常驻三栏。
+  const [theme, setTheme] = useState(() => readStored('urdf-inspector-theme') === 'dark' ? 'dark' : 'light');
+  const [layout, setLayout] = useState(() => readStored('urdf-inspector-layout') === 'immersive' ? 'immersive' : 'precision');
+  const [showLabels, setShowLabels] = useState(() => readStored('urdf-inspector-show-labels', 'true') !== 'false');
 
   useEffect(() => () => revokeAssetUrls(assetUrls), [assetUrls]);
 
@@ -819,6 +827,8 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem('urdf-inspector-layout', layout);
+      localStorage.setItem('urdf-inspector-show-labels', String(showLabels));
       localStorage.setItem('urdf-inspector-render-mode', renderMode);
       localStorage.setItem('urdf-inspector-show-grid', String(showGrid));
       localStorage.setItem('urdf-inspector-show-axes', String(showAxes));
@@ -828,7 +838,7 @@ export default function App() {
       localStorage.setItem('urdf-inspector-api-reasoning', apiReasoningEffort);
       localStorage.setItem('urdf-inspector-api-base', apiBaseUrl);
     } catch { /* local file mode may not expose storage */ }
-  }, [renderMode, showGrid, showAxes, showLinkFrames, apiProvider, apiModel, apiReasoningEffort, apiBaseUrl]);
+  }, [layout, showLabels, renderMode, showGrid, showAxes, showLinkFrames, apiProvider, apiModel, apiReasoningEffort, apiBaseUrl]);
 
   useEffect(() => {
     try {
@@ -1245,9 +1255,6 @@ export default function App() {
     ? report.links.every(link => isLinkFrameVisible(link.name, linkFrameVisibility, showLinkFrames))
     : showLinkFrames;
   const inspectorView = showDiagnostics ? 'diagnostics' : secondaryPanel === 'ai' ? 'assistant' : sidebarTab === 'raw' ? 'source' : 'properties';
-  const issueCount = (metrics?.errors || 0) + (metrics?.warnings || 0);
-  const checkState = metrics?.errors ? 'danger' : meshStatus?.pending ? 'idle' : metrics?.warnings ? 'warning' : report ? 'ready' : 'idle';
-  const checkLabel = metrics?.errors ? metrics.errors + ' 个错误' : meshStatus?.pending ? '正在加载网格' : metrics?.warnings ? metrics.warnings + ' 个警告' : report ? '检查通过' : '';
 
   function revealInspector(focusHeading = false, resetScroll = focusHeading) {
     const previousFocus = document.activeElement;
@@ -1323,6 +1330,8 @@ export default function App() {
   return <>
     {showSettings && <div className="settings-overlay inspection-settings"><SettingsPage
       theme={theme} setTheme={setTheme}
+      layout={layout} setLayout={setLayout}
+      showLabels={showLabels} setShowLabels={setShowLabels}
       renderMode={renderMode} setRenderMode={setRenderMode}
       showGrid={showGrid} setShowGrid={setShowGrid}
       showAxes={showAxes} setShowAxes={setShowAxes}
@@ -1336,9 +1345,10 @@ export default function App() {
       initialSection={settingsSection}
       onBack={() => setShowSettings(false)}
     /></div>}
-    <div className="inspection-shell" inert={showSettings}>
+    {/* 在原有 DOM 上改变分栏，不重挂三维场景、编辑器或助手会话。 */}
+    <div className="inspection-shell" data-layout={layout} data-welcome={showWelcome} inert={showSettings}>
       <header className="inspection-header">
-        <div className="inspection-brand" aria-label="URDF Inspector"><span>URDF</span><strong>Inspector</strong></div>
+        <div className="inspection-brand" aria-label="URDF Inspector"><BrandMark /><strong>URDF <span>Inspector</span></strong></div>
         <div className="inspection-header-actions">
           {report && <button type="button" className="inspection-icon tree-switch" aria-label={showTree ? '收起模型结构' : '展开模型结构'} aria-expanded={showTree} title={showTree ? '收起模型结构' : '展开模型结构'} onClick={() => setTreeCollapsed(value => !value)}><PanelLeft size={17} /></button>}
           <div className="inspection-open-group">
@@ -1353,8 +1363,9 @@ export default function App() {
               </div>
             </details>
           </div>
+          {currentName && <ModelTitle name={currentName} file={sceneFile} path={urdfPath}
+            paths={previewModel ? null : workspace?.urdfPaths} onChoose={selectUrdf} />}
           {dirty && <button type="button" className="inspection-button inspection-primary header-export" title="导出修改后的 URDF 压缩包" onClick={() => setExportReviewOpen(true)}><Download size={16} /><span>导出修改</span></button>}
-          {report && <button type="button" className="inspection-button diagnostics-trigger" aria-label="打开诊断结果" aria-pressed={showDiagnostics} onClick={() => setInspectorView('diagnostics', true)}><Gauge size={17} /><span>诊断</span>{issueCount > 0 && <b className={metrics.errors ? 'alert-count danger' : 'alert-count warning'}>{issueCount}</b>}</button>}
           <div className="inspection-utilities">
             <button type="button" className="inspection-icon theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? '切换浅色主题' : '切换深色主题'} aria-label={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
             <button type="button" className="inspection-icon settings-button" title="设置" aria-label="设置" onClick={() => { setSettingsSection('appearance'); setShowSettings(true); }}><Settings2 size={18} /></button>
@@ -1372,71 +1383,47 @@ export default function App() {
         {showTree && <PaneDivider side="left" targetId="inspection-tree-pane" label="拖动调整模型结构与视窗宽度" />}
 
         <section className="inspection-workspace" aria-label="模型视口">
-          {currentName && <div className="inspection-model-heading workspace-head">
-            <div className="inspection-model-name">
-              <h1 title={currentName}>{currentName}</h1>
-              {workspace?.urdfPaths?.length > 1 ? (
-                <select className="inspection-description-select" aria-label="当前 URDF 文件" value={urdfPath} onChange={event => selectUrdf(event.target.value)}>
-                  {workspace.urdfPaths.map(path => <option key={path} value={path}>{path}</option>)}
-                </select>
-              ) : sceneFile && sceneFile !== currentName && <p title={urdfPath || sceneFile}>{sceneFile}</p>}
-            </div>
-            <div className="inspection-model-stats">
-              {metrics && !previewModel && <><span><b>{metrics.links}</b> Link</span><span><b>{metrics.joints}</b> 关节</span><span><b>{Number(metrics.mass || 0).toFixed(3)}</b> kg</span></>}
-              {previewModel && <span>{previewModel.format}</span>}
-            </div>
-          </div>}
           {folderHint > 0 && <div className="inspection-context-note package-hint">
             <Info size={16} /><span>当前 URDF 缺少 {folderHint} 个网格。可打开包含网格的包根目录。</span>
             <button type="button" className="inspection-button" onClick={() => folderInputRef.current?.click()}>打开文件夹</button>
             <button type="button" className="inspection-icon" aria-label="关闭网格提示" onClick={() => setFolderHint(0)}><X size={16} /></button>
           </div>}
           {progress > 0 && progress < 100 && <div className="inspection-progress" role="progressbar" aria-label="导入进度" aria-valuenow={progress}><span style={{ width: progress + '%' }} /></div>}
-          <div className={'viewport-card inspection-viewport' + (showWelcome ? ' is-welcome' : '') + (dragActive ? ' drop-active' : '')} ref={viewportCardRef}
+          <div className={'inspection-viewport' + (showWelcome ? ' is-welcome' : '') + (dragActive ? ' drop-active' : '')} ref={viewportCardRef}
             onDragOver={event => { event.preventDefault(); setDragActive(true); }}
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false); }}
             onDrop={handleModelDrop}>
             {/* 启动版样例共用渲染器，模型状态和选择事件只交给已打开的文件。 */}
             <RobotViewport urdfText={showWelcome ? DEMO_URDF : viewportUrdf} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
-              jointValues={showWelcome ? START_POSE : jointValues} renderMode={showWelcome ? 'edges' : renderMode}
-              showcase={showWelcome} showGrid={showWelcome || showGrid} showAxes={!showWelcome && showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
+              jointValues={showWelcome ? START_POSE : jointValues} renderMode={showWelcome ? 'solid' : renderMode}
+              showcase={showWelcome} showLabels={showLabels && !showWelcome && !previewModel} showGrid={!showWelcome && showGrid} showAxes={!showWelcome && showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
               onError={showWelcome ? undefined : handleViewportError} expectedMeshCount={expectedMeshCount}
               onMeshLoad={showWelcome ? undefined : handleMeshLoad} onMeshError={showWelcome ? undefined : handleMeshError} onMeshStatus={showWelcome ? undefined : handleMeshStatus}
               showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={showWelcome ? null : linkFrameVisibility} theme={theme} highlightedLink={showWelcome ? '' : selectedLink}
               highlightedJoint={expandedLink ? '' : currentJoint?.name} isolatedJoint={isolatedJoint?.name} onSelectLink={showWelcome ? undefined : selectLink} />
             {/* 工具列在视口之内，全屏时仍能选择显示模式或退出。 */}
             {currentName && <div className="inspection-viewport-tools" role="group" aria-label="模型视图工具">
-              <select aria-label="模型渲染方式" value={renderMode} onChange={event => setRenderMode(event.target.value)}>
-                {RENDER_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              <RenderModes modes={RENDER_MODES} value={renderMode} onChange={setRenderMode} />
               <button className="inspection-icon" type="button" onClick={() => setResetSignal(value => value + 1)} title="重置视角" aria-label="重置视角"><RotateCcw size={16} /></button>
               <button className="inspection-icon" type="button" onClick={toggleFullscreen} title={fullscreen ? '退出全屏' : '模型全屏'} aria-label={fullscreen ? '退出全屏' : '模型全屏'}>{fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
               <details className="inspection-popover view-options">
                 <summary className="inspection-icon" aria-label="视图显示" title="视图显示"><Layers3 size={17} /></summary>
                 <div className="inspection-menu">
+                  {!previewModel && <label><input type="checkbox" checked={showLabels} onChange={event => setShowLabels(event.target.checked)} /> 选中对象标注</label>}
                   <label><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /> 地面网格</label>
                   <label><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /> 方向标</label>
                   {!previewModel && <label><input type="checkbox" checked={allLinkFramesVisible} onChange={event => setAllLinkFrames(event.target.checked)} /> 显示全部 Link 坐标系</label>}
                 </div>
               </details>
             </div>}
+            {currentName && !isolatedJoint && <ModelStats metrics={metrics} preview={previewModel} />}
             {currentName && showAxes && <span className="inspection-axis-caption">{rootCaption} · Z 向上</span>}
             {isolatedJoint && <div className="inspection-isolation">
               <span role="status" title={isolatedJoint.name}>孤立 · {isolatedJoint.name}</span>
               <button type="button" className="inspection-button" onClick={() => setIsolatedJointName('')}>显示全部</button>
             </div>}
-            {showWelcome && <div className="inspection-welcome viewport-empty">
-              <div className="inspection-welcome-content">
-                <h1>打开模型</h1>
-                <p>拖入 URDF、ZIP 或三维模型文件。</p>
-                <div className="inspection-welcome-actions">
-                  <button type="button" className="inspection-button welcome-open" onClick={() => inputRef.current?.click()}><FolderOpen size={17} />打开文件</button>
-                  <button type="button" className="inspection-button welcome-demo" onClick={loadDemo}><Play size={15} />加载演示模型</button>
-                </div>
-                <button type="button" className="inspection-text-button welcome-folder" onClick={() => folderInputRef.current?.click()}>打开 URDF 文件夹<ChevronRight size={14} /></button>
-              </div>
-              <p className="inspection-welcome-caption"><span>内置三轴机械臂</span><span>拖动旋转 · 滚轮缩放</span></p>
-            </div>}
+            {showWelcome && <Welcome layout={layout} onOpen={() => inputRef.current?.click()}
+              onFolder={() => folderInputRef.current?.click()} onDemo={loadDemo} />}
             {previewStatus && <div className="inspection-viewport-message" role="status"><RefreshCw className="spin" size={18} /><span>{previewStatus}</span></div>}
             {previewError && <div className="inspection-viewport-message is-error" role="alert"><div><strong>无法打开模型</strong><p>{previewError}</p></div><button type="button" className="inspection-icon" aria-label="关闭错误" onClick={() => setPreviewError('')}><X size={16} /></button></div>}
             {dragActive && <div className="inspection-drop"><Upload size={28} /><strong>松开以打开文件</strong></div>}
@@ -1446,12 +1433,7 @@ export default function App() {
         {showInspector && <PaneDivider side="right" targetId="inspection-properties-pane" label="拖动调整视窗与检查器宽度" />}
         {showInspector && <aside id="inspection-properties-pane" className="inspection-properties" ref={rightPanelRef} aria-label="检查器">
           {previewModel ? <PreviewPanel model={previewModel} onReset={() => setResetSignal(value => value + 1)} onChoose={() => inputRef.current?.click()} onClose={closePreview} /> : <>
-            <div className="inspection-tabs" aria-label="检查器视图">
-              <button type="button" aria-pressed={inspectorView === 'properties'} onClick={() => setInspectorView('properties')}>属性</button>
-              <button type="button" aria-pressed={inspectorView === 'diagnostics'} onClick={() => setInspectorView('diagnostics')}>诊断 {issueCount > 0 && <b className={metrics.errors ? 'alert-count danger' : 'alert-count warning'}>{issueCount}</b>}</button>
-              <button type="button" aria-pressed={inspectorView === 'source'} onClick={() => setInspectorView('source')}>源码</button>
-              <button type="button" className="assistant-tab" aria-pressed={inspectorView === 'assistant'} onClick={() => setInspectorView('assistant')}>助手</button>
-            </div>
+            <InspectorTabs view={inspectorView} onChange={setInspectorView} metrics={metrics} />
             <div className="inspection-inspector-content" key={inspectorView}>
               {inspectorView === 'diagnostics' && <DiagnosticPanel report={report} meshStatus={meshStatus} onRun={rerunDiagnostics} resolveTarget={resolveIssueTarget} onLocate={locateIssue} />}
               {inspectorView === 'source' && <div className="inspection-source"><div className="inspection-section-head"><h2>URDF 源码</h2><button type="button" className="inspection-text-button" onClick={async () => {
@@ -1463,10 +1445,7 @@ export default function App() {
               {inspectorView === 'properties' && <div className="inspection-object">
                 {/* 表单直接显示适用字段。只读数据来自已提交的描述，运动预览只更新当前姿态。 */}
                 {sidebarTab === 'links' && selectedRecord ? <>
-                  <div className="inspection-object-heading">
-                    <div><span>Link</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{selectedRecord.name}</h2></div>
-                  </div>
-                  {incomingJoint && <button type="button" className="inspection-related" onClick={() => selectJoint(incomingJoint.name, true)}><SlidersHorizontal size={15} /><span className="inspection-related-object"><small>查看父关节</small><span>{incomingJoint.name}</span></span><ChevronRight size={15} /></button>}
+                  <SelectionHeading link={selectedRecord} parent={incomingJoint} onJoint={selectJoint} headingRef={inspectorHeadingRef} />
                   {/* 坐标系是视口开关，保持在可保存的模型参数外。 */}
                   <label className="inspection-frame-toggle">
                     <span>显示此 Link 坐标系</span>
@@ -1476,7 +1455,7 @@ export default function App() {
                   </label>
                   <LinkEditForm
                     key={workspace.id + ':' + selectedRecord.name}
-                    link={selectedRecord}
+                    link={selectedRecord} links={report.links} onSelect={selectLink}
                     scaleInertia={massScaleInertia[selectedRecord.name] !== false}
                     onMassSave={value => saveLinkMass(selectedRecord, value)}
                     onScaleChange={value => setMassScale(selectedRecord.name, value)}
@@ -1491,14 +1470,9 @@ export default function App() {
                     {selectedRecord.meshes.length > 0 && <div><dt>网格资源</dt><dd>{[...new Set(selectedRecord.meshes)].map(mesh => <span className="inspection-asset-name" key={mesh} title={mesh}>{mesh.split(/[\\/]/).at(-1)}</span>)}</dd></div>}
                   </dl>
                 </> : currentJoint ? <>
-                  <div className="inspection-object-heading">
-                    <div><span>关节</span><h2 ref={inspectorHeadingRef} tabIndex={-1}>{currentJoint.name}</h2></div>
-                  </div>
-                  <dl className="inspection-field-grid">
-                    <div><dt>父 Link</dt><dd>{currentJoint.parent}</dd></div>
-                    <div><dt>子 Link</dt><dd>{currentJoint.child}</dd></div>
-                  </dl>
-                  {selectedRecord && <button type="button" className="inspection-related" onClick={() => selectLink(selectedRecord.name, true)}><Box size={15} /><span className="inspection-related-object"><small>查看子 Link</small><span>{selectedRecord.name}</span></span><ChevronRight size={15} /></button>}
+                  <SelectionHeading joint={currentJoint} onLink={selectLink} headingRef={inspectorHeadingRef}
+                    onIsolate={toggleJointIsolation} isolated={isolatedJoint?.name === currentJoint.name}
+                    links={report.links} canIsolate={!report.issues.some(issue => issue.code === 'JOINT_CYCLE')} />
                   <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
                   <JointEditForm
                     key={workspace.id + ':' + currentJoint.name}
@@ -1514,11 +1488,10 @@ export default function App() {
       </main>
 
       <footer className="inspection-footer">
-        <span className="inspection-footer-state">
-          <i className={'status-dot ' + checkState} />
-          {checkLabel || (previewModel ? '单文件预览' : '等待打开文件')}
-          {dirty && <b>未导出修改</b>}
-        </span>
+        {report ? <DiagnosticStatus metrics={metrics} pending={meshStatus?.pending}
+          active={showDiagnostics} onOpen={() => setInspectorView('diagnostics', true)} />
+          : <span>{previewModel ? '单文件预览' : '等待打开文件'}</span>}
+        {dirty && <b>未导出修改</b>}
         {meshStatus?.expected > 0 && <span className="inspection-footer-mesh">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ' · ' + meshStatus.failed + ' 个失败' : ''}</span>}
       </footer>
       {exportReviewOpen && workspace && <ExportReview

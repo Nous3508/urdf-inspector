@@ -163,7 +163,8 @@ function buildTree(links, joints, folded) {
   return { rows: rows.concat(detached), reachableJoints };
 }
 
-function StructureName({ name }) {
+// 树和检查器共用中间省略，保留 URDF 命名中区分左右、级数的末尾字符。
+export function StructureName({ name }) {
   const characters = Array.from(name);
   if (characters.length <= 15) return <span className="structure-name">{name}</span>;
   return <span className="structure-name">

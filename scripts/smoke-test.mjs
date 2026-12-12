@@ -130,7 +130,7 @@ try {
   assert(shell.importInput, '缺少文件导入 input');
   console.log('PASS 页面加载');
 
-  await evaluate(`[...document.querySelectorAll('button')].find(node => node.textContent.includes('加载演示模型'))?.click()`);
+  await evaluate("document.querySelector('.welcome-demo').click()");
   await waitFor(`document.querySelector('.workspace-head h1')?.innerText.includes('Demo')`);
   await waitFor(`document.querySelectorAll('.joint-row').length === 3`);
   await evaluate(`document.querySelector('.diagnostics-trigger')?.click()`);
@@ -176,6 +176,23 @@ try {
   assert(!await evaluate("!!document.querySelector('.header-export')"), '数字编辑中途不应保存');
   await pressEnter();
   await waitFor("!!document.querySelector('.header-export')");
+  // 用真实设置入口切换布局，确认已修改模型、局部开关和同一块 WebGL 画布得以保留。
+  await evaluate("window.originalCanvas = document.querySelector('.viewport-canvas')");
+  for (const layout of ['immersive', 'precision']) {
+    await evaluate("document.querySelector('.settings-button').click()");
+    const choice = '[data-choice=' + layout + ']';
+    await waitFor(`!!document.querySelector('${choice}')`);
+    await evaluate(`document.querySelector('${choice}').click()`);
+    await waitFor(`localStorage.getItem('urdf-inspector-layout') === '${layout}'`);
+    await evaluate("document.querySelector('.settings-topbar .settings-back').click()");
+    await waitFor("!document.querySelector('.settings-overlay')");
+    assert(await evaluate(`document.querySelector('.inspection-shell').dataset.layout === '${layout}'`), '布局没有切换');
+    assert(await evaluate("document.documentElement.dataset.theme === 'light'"), '布局改变了主题');
+    assert(await evaluate("document.querySelector('.viewport-canvas') === window.originalCanvas"), '布局重建了画布');
+    assert(await evaluate("document.querySelector('.inspection-frame-toggle input').checked"), '布局丢失了坐标系开关');
+    assert(await evaluate("document.querySelector('.inspection-editor-mass input').value === '1.75'"), '布局丢失了已修改的质量');
+  }
+  console.log('PASS 外观设置、模型编辑和画布保留');
   await evaluate("document.querySelector('.inspection-link-posture button').click()");
   await waitFor("document.querySelector('.inspection-link-posture button').innerText === '恢复原姿态'");
   await evaluate("document.querySelector('.header-export').click()");
@@ -263,7 +280,10 @@ try {
   assert(!badResult.passed, '坏 URDF 不应显示通过');
   await evaluate(`document.querySelector('button.diagnostic-item[title="定位 base"]')?.click()`);
   await waitFor(`document.querySelector('.inspection-object h2')?.innerText === 'base'`, 5000);
-  console.log('PASS 坏 URDF：环 + 非正定惯性 + 跳转到 Link');
+  // 脱离根节点的环也能点击检查。标注不能沿环递归更新世界矩阵。
+  await evaluate("document.querySelector('.structure-object[title=a]').click()");
+  await waitFor("document.querySelector('.inspection-object h2')?.innerText === 'a' && document.querySelector('.callout')?.hidden");
+  console.log('PASS 坏 URDF：环 + 非正定惯性 + 跳转到 Link + 环上标注');
 
   await evaluate("document.querySelector('.settings-button')?.click()");
   await waitFor("document.body.innerText.includes('关于程序')");
@@ -298,7 +318,7 @@ try {
   await send('DOM.setFileInputFiles', { nodeId: modelInput.result.nodeId, files: [stlFixture] });
   await waitFor("!!document.querySelector('.inspection-preview')", 15000);
   const preview = await evaluate("document.querySelector('.inspection-preview')?.innerText || ''");
-  // 预览文件名出现在视口标题，文件信息栏保留几何统计。
+  // 预览文件名出现在工作台顶栏，文件信息栏保留几何统计。
   const previewName = await evaluate("document.querySelector('.workspace-head h1')?.innerText || ''");
   assert(previewName.includes('sample.stl'), '预览标题没有文件名：' + previewName);
   assert(preview.includes('三角面'), '预览面板缺少三角形统计');

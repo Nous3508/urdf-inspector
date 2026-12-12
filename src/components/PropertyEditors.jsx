@@ -34,6 +34,9 @@ function NumberFields({ fields, layout, onSave, onSaveError }) {
     }
   };
 
+  // 依据已保存数值的长度排版，输入中途不重排列，保留光标和当前草稿。
+  const longest = Math.max(...fields.map(field => String(field.value ?? '').length));
+  const digits = longest > 12 ? 'extended' : longest > 9 ? 'long' : longest > 6 ? 'medium' : 'short';
   return <div className="inspection-number-group" onBlur={event => {
     const destination = event.relatedTarget;
     if (destination instanceof Node && event.currentTarget.contains(destination)) return;
@@ -47,7 +50,7 @@ function NumberFields({ fields, layout, onSave, onSaveError }) {
       clearDraft();
     }
   }}>
-    <div className={layout}>
+    <div className={layout} data-digits={digits}>
       {fields.map(({ name, label, unit, value, accessibleLabel }) => (
         <label className="inspection-editor-field" key={name}>
           <span>{label}{unit && <small> · {unit}</small>}</span>
@@ -74,7 +77,7 @@ function NumberFields({ fields, layout, onSave, onSaveError }) {
 function VectorField({ label, unit, components, values, onSave, onSaveError, accessory }) {
   return (
     <fieldset className="inspection-editor-fields">
-      <legend>{label}{unit && <small> · {unit}</small>}</legend>
+      <legend><span>{label}{unit && <small> · {unit}</small>}</span>{accessory}</legend>
       <NumberFields
         layout="inspection-editor-vector"
         fields={components.map((component, index) => ({
@@ -86,7 +89,6 @@ function VectorField({ label, unit, components, values, onSave, onSaveError, acc
         onSave={draft => onSave(components.map((component, index) => draft[component] ?? values[index]))}
         onSaveError={onSaveError}
       />
-      {accessory}
     </fieldset>
   );
 }
@@ -118,8 +120,36 @@ function InertiaReadout({ link }) {
   );
 }
 
+// 缺失或非正质量不参与分母。大量 Link 时不渲染难以操作的细小分段。
+function MassDistribution({ links, selected, onSelect }) {
+  const [hovered, setHovered] = useState(null);
+  if (links.length > 48) return null;
+  const valid = links.filter(link => Number.isFinite(link.mass) && link.mass > 0);
+  if (valid.length < 2) return null;
+  const total = valid.reduce((sum, link) => sum + link.mass, 0);
+  const item = valid.find(link => link.name === hovered) ?? selected;
+  const share = link => (100 * link.mass / total).toFixed(2) + '%';
+
+  return <div className="mass-plot" onMouseLeave={() => setHovered(null)} onBlur={() => setHovered(null)}>
+    <div><span>{hovered ? item.name : '质量分布'}</span>
+      <strong>{item.mass > 0 ? (hovered ? '' : '当前占比 ') + share(item) : '无有效质量'}</strong>
+    </div>
+    <div className="mass-bars" role="group" aria-label="有效质量分布，选择 Link">
+      {valid.map(link => (
+        <button key={link.name} type="button" style={{ flexGrow: link.mass / total }}
+          aria-pressed={selected.name === link.name} aria-label={link.name + ' ' + share(link)}
+          title={link.name + ' · ' + link.mass + ' kg'}
+          onClick={() => onSelect(link.name, true)}
+          onMouseEnter={() => setHovered(link.name)} onFocus={() => setHovered(link.name)}>
+          <i />
+        </button>
+      ))}
+    </div>
+  </div>;
+}
+
 // 姿态按钮直接修改父关节。根 Link 没有父关节，因此不提供翻转操作。
-export function LinkEditForm({ link, scaleInertia, onMassSave, onScaleChange, canFlip, flipped, onFlip, onSaveError }) {
+export function LinkEditForm({ link, links, onSelect, scaleInertia, onMassSave, onScaleChange, canFlip, flipped, onFlip, onSaveError }) {
   return (
     <section className="inspection-editor inspection-link-editor" aria-label={'Link 参数 ' + link.name}>
       <h3>质量与惯量</h3>
@@ -133,6 +163,7 @@ export function LinkEditForm({ link, scaleInertia, onMassSave, onScaleChange, ca
         <input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} />
         <span>按质量比例缩放已有惯量</span>
       </label>}
+      <MassDistribution links={links} selected={link} onSelect={onSelect} />
       <InertiaReadout link={link} />
       {canFlip && (
         <section className="inspection-link-posture">

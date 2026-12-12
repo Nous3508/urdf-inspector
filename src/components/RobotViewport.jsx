@@ -6,16 +6,15 @@ import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import URDFLoader from 'urdf-loader';
+import { createTurntable, finishShowcase } from '../lib/showcase';
 import { isLinkFrameVisible, resolveAssetPath } from '../lib/urdf';
 import { createMeshEdgeQueue, GEOMETRY_EDGE_NAME } from '../lib/mesh-edges';
 
 const UNRESOLVED_MESH = 'urdf-inspector:unresolved:';
 
 // 单选 Link 用青绿，关节支链用蓝色。提高着色比例以免浅色网格冲淡选中状态。
-const LINK_HIGHLIGHT_LIGHT = { color: '#29886d', mix: 0.91, emissive: '#123c32', intensity: 0.4 };
-const LINK_HIGHLIGHT_DARK = { color: '#3fae90', mix: 0.94, emissive: '#153d36', intensity: 0.52 };
-const JOINT_HIGHLIGHT_LIGHT = { color: '#416fb9', mix: 0.76, emissive: '#29436d', intensity: 0.55 };
-const JOINT_HIGHLIGHT_DARK = { color: '#6096f8', mix: 0.97, emissive: '#244c99', intensity: 0.65 };
+const LINK_HIGHLIGHT = { color: '#178976', mix: 0.96, emissive: '#005740', intensity: 0.32 };
+const JOINT_HIGHLIGHT = { color: '#326bc8', mix: 0.95, emissive: '#1846a3', intensity: 0.36 };
 
 /**
  * Resolve meshes before urdf-loader strips package names. Repair malformed
@@ -104,6 +103,50 @@ function isVisibleInScene(object) {
   return true;
 }
 
+// 只测量当前 Link 的外观，排除关节下游、坐标轴和隐藏的零件。锚点保存在局部坐标系。
+function linkAnchor(link) {
+  const bounds = new THREE.Box3();
+  for (const visual of linkVisuals(link)) {
+    if (isVisibleInScene(visual)) bounds.expandByObject(visual);
+  }
+  if (bounds.isEmpty()) return null;
+  const point = link.worldToLocal(bounds.getCenter(new THREE.Vector3()));
+  return { node: link, point, radius: bounds.getSize(new THREE.Vector3()).length() / 2 };
+}
+
+// 渲染结束后复用世界变换投影一次。平移或试动关节不会重新测量网格或触发 React 渲染。
+function positionLabel(element, anchor, camera, size, point) {
+  if (!element) return;
+  if (!anchor) {
+    element.hidden = true;
+    return;
+  }
+  point.copy(anchor.point).applyMatrix4(anchor.node.matrixWorld);
+  const distance = Math.max(0.01, point.distanceTo(camera.position));
+  point.project(camera);
+  const x = (point.x + 1) * size.x / 2;
+  const y = (1 - point.y) * size.y / 2;
+  element.hidden = !Number.isFinite(x + y) || Math.abs(point.z) > 1
+    || x < 4 || x > size.x - 4 || y < 4 || y > size.y - 4 || size.x < 340 || size.y < 180;
+  if (element.hidden) return;
+
+  // 靠近边缘时折向内侧，并给上方工具栏和下方方向标留出空间。
+  const radius = anchor.radius * size.y / (2 * Math.tan(camera.fov * Math.PI / 360) * distance);
+  const reach = Math.min(150, size.y * 0.26, Math.max(46, Math.round(radius * 0.58)));
+  // 首次显示优先靠近外侧。经过中心线时保留方向，空间不足再折返。
+  const sideSpace = Math.min(205, size.x * 0.46);
+  anchor.left ??= x < size.x / 2;
+  if (x < sideSpace) anchor.left = false;
+  if (size.x - x < sideSpace) anchor.left = true;
+  const left = anchor.left;
+  const below = y < reach + 80 && y + reach + 27 < size.y;
+  element.classList.toggle('to-left', left);
+  element.classList.toggle('to-bottom', below);
+  element.style.setProperty('--reach', reach + 'px');
+  element.style.setProperty('--available', Math.max(64, (left ? x : size.x - x) - 100) + 'px');
+  element.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+}
+
 function renderedJoint(robot, name) {
   const joint = name && robot.joints?.[name];
   // 有环的 URDF 可能保留无法挂到机器人根节点的关节。只遍历场景里的支链。
@@ -164,6 +207,7 @@ export default function RobotViewport({
   resetSignal,
   fitSignal = 0,
   showcase = false,
+  showLabels = false,
   onLoad,
   onError,
   expectedMeshCount = 0,
@@ -181,6 +225,8 @@ export default function RobotViewport({
   onSelectLink,
 }) {
   const mountRef = useRef(null);
+  const labelRef = useRef(null);
+  const anchorRef = useRef(null);
   const sceneRef = useRef(null);
   const robotRef = useRef(null);
   const previewRef = useRef(null);
@@ -289,22 +335,36 @@ export default function RobotViewport({
     mount.appendChild(renderer.domElement);
     renderer.domElement.className = 'viewport-canvas';
 
-    const ambient = new THREE.HemisphereLight('#e6f1f5', '#14181c', 1.7);
+    // 暖色主光塑造曲面，冷色轮廓光分离相邻零件。布局只影响画布尺寸。
+    const ambient = new THREE.HemisphereLight('#f2f5fc', '#48464a', 1.11);
     ambient.name = 'helper-ambient';
     scene.add(ambient);
-    const key = new THREE.DirectionalLight('#f5f9ff', 2.3);
+    const key = new THREE.DirectionalLight('#fff5e9', 2.9);
     key.name = 'helper-key';
-    key.position.set(4, 8, 6);
+    key.position.set(-3, 4, 7);
+    key.shadow.normalBias = 0.003;
+    key.shadow.bias = -0.00017;
     key.castShadow = true;
     scene.add(key);
-    const rim = new THREE.PointLight('#EFF3ED', 0.6, 10);
+    const rim = new THREE.PointLight('#d9efff', 2, 10);
     rim.name = 'helper-rim';
-    rim.position.set(-3, 2, -2);
+    rim.position.set(1, -2, 1.5);
     scene.add(rim);
 
     const grid = new THREE.GridHelper(5, 16);
     grid.material.transparent = true;
     grid.material.depthWrite = false;
+    grid.material.vertexColors = false;
+    // 在网格本地坐标中淡化外圈，旋转视角时仍保持中心刻度清晰。
+    grid.material.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec2 ground;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n ground = position.xz;'
+      );
+      shader.fragmentShader = 'varying vec2 ground;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'diffuseColor.a *= 1.0 - smoothstep(0.72, 2.45, length(ground));\n #include <opaque_fragment>'
+      );
+    };
     // URDF/SolidWorks world convention in this project is XY horizontal and Z-up.
     grid.rotation.x = Math.PI / 2;
     grid.name = 'helper-grid';
@@ -365,6 +425,7 @@ export default function RobotViewport({
 
     let frame = null;
     let renderFailed = false;
+    const labelPoint = new THREE.Vector3();
     const render = () => {
       frame = null;
       try {
@@ -375,6 +436,7 @@ export default function RobotViewport({
         renderer.setViewport(0, 0, logicalSize.x, logicalSize.y);
         renderer.clear();
         renderer.render(scene, camera);
+        positionLabel(labelRef.current, anchorRef.current, camera, logicalSize, labelPoint);
         if (!gizmoScene.visible) return;
         const gizmoSize = Math.min(88, Math.floor(logicalSize.x * 0.26), Math.floor(logicalSize.y * 0.2));
         if (gizmoSize < 20) return;
@@ -482,37 +544,32 @@ export default function RobotViewport({
 
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    if (!scene || !rendererRef.current) return;
     const isLight = theme === 'light';
     const grid = scene.getObjectByName('helper-grid');
-    if (grid?.material) {
-      const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
-      materials.forEach(material => {
-        // GridHelper bakes dark teal vertex colors; turn them off so the grid can
-        // follow the theme instead of staying dark in light mode.
-        material.vertexColors = false;
-        material.color?.set(showcase ? '#6294a8' : isLight ? '#6B756F' : '#838D85');
-        material.opacity = showcase ? 0.24 : isLight ? 0.19 : 0.14;
-        material.needsUpdate = true;
-      });
-    }
-    // 启动预览使用较柔和的轮廓光。打开文件后恢复检查模型使用的中性照明。
-    const ambient = scene.getObjectByName('helper-ambient');
-    if (ambient) {
-      ambient.color.set(showcase ? '#d0d8df' : '#e6f1f5');
-      ambient.intensity = showcase ? 1.25 : isLight ? 1.35 : 1.65;
-    }
-    const key = scene.getObjectByName('helper-key');
-    if (key) key.intensity = showcase ? 2.65 : isLight ? 2.2 : 2.35;
-    const rim = scene.getObjectByName('helper-rim');
-    if (rim) {
-      rim.position.set(...(showcase ? [-1.5, -1.2, 1.8] : [-3, 2, -2]));
-      rim.color.set(showcase ? '#80dce9' : '#EFF3ED');
-      rim.intensity = showcase ? 8 : isLight ? 0.38 : 0.58;
-    }
+    grid.material.color.set(isLight ? '#757971' : '#a8b7bd');
+    grid.material.opacity = isLight ? 0.13 : 0.1;
     const floor = scene.getObjectByName('helper-floor');
-    if (floor?.material) floor.material.opacity = showcase ? 0.3 : isLight ? 0.1 : 0.22;
+    floor.material.opacity = isLight ? 0.08 : 0.18;
+    const key = scene.getObjectByName('helper-key');
+    const span = showcase ? 1.9 : 5;
+    Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.radius = showcase ? 4 : 1;
+    key.intensity = showcase ? 3.7 : 2.9;
+    scene.getObjectByName('helper-ambient').intensity = showcase ? 0.96 : 1.11;
+    scene.getObjectByName('helper-rim').intensity = showcase ? 10 : 2;
     scheduleRenderRef.current?.();
+
+    // 导入后立即释放启动页的阴影贴图和分度盘。
+    if (!showcase) return;
+    floor.material.opacity = isLight ? 0.12 : 0.25;
+    const stage = createTurntable(isLight);
+    scene.add(stage);
+    return () => {
+      scene.remove(stage);
+      disposeObject(stage);
+    };
   }, [theme, showcase]);
 
   useEffect(() => {
@@ -642,6 +699,7 @@ export default function RobotViewport({
       onError?.(error);
       return undefined;
     }
+    if (showcase) finishShowcase(robot);
     robotRef.current = robot;
     setRobotReady(value => value + 1);
     linkAxesRef.current.clear();
@@ -686,6 +744,7 @@ export default function RobotViewport({
       fitTimers.forEach(timer => clearTimeout(timer));
       if (robotFitRef.current === fitCamera) robotFitRef.current = null;
       if (robotRef.current === robot) {
+        anchorRef.current = null;
         clearHighlight(highlightedMaterialsRef.current);
         scene.remove(robot);
         disposeObject(robot);
@@ -725,9 +784,7 @@ export default function RobotViewport({
     applyRenderMode(robot, renderMode, edgeQueue);
     const joint = renderedJoint(robot, highlightedJoint);
     const link = robot.links?.[highlightedLink];
-    const jointHighlight = theme === 'dark' ? JOINT_HIGHLIGHT_DARK : JOINT_HIGHLIGHT_LIGHT;
-    const linkHighlight = theme === 'dark' ? LINK_HIGHLIGHT_DARK : LINK_HIGHLIGHT_LIGHT;
-    const highlight = joint ? jointHighlight : linkHighlight;
+    const highlight = joint ? JOINT_HIGHLIGHT : LINK_HIGHLIGHT;
     const selectionColor = new THREE.Color(highlight.color);
     const highlightMesh = object => {
       if (!object.isMesh || !object.material) return;
@@ -748,7 +805,27 @@ export default function RobotViewport({
     if (joint) joint.traverseVisible(highlightMesh);
     else linkVisuals(link).forEach(visual => visual.traverseVisible(highlightMesh));
     scheduleRenderRef.current?.();
-  }, [highlightedLink, highlightedJoint, isolatedJoint, robotReady, meshRevision, renderMode, theme]);
+  }, [highlightedLink, highlightedJoint, isolatedJoint, robotReady, meshRevision, renderMode]);
+
+  // 标注开关独立于材质，切换时不重复克隆整条支链的材质。
+  useEffect(() => {
+    const robot = robotRef.current;
+    anchorRef.current = null;
+    if (showLabels && robot) {
+      // 坏模型可能含未连接到根的环。只能从机器人根节点确认可达后再向上求世界矩阵。
+      if (highlightedJoint) {
+        const joint = renderedJoint(robot, highlightedJoint);
+        if (joint) anchorRef.current = { node: joint, point: new THREE.Vector3(), radius: 0 };
+      } else {
+        const link = robot.links?.[highlightedLink];
+        if (link?.isURDFLink && robot.getObjectById(link.id) === link) {
+          link.updateWorldMatrix(true, false);
+          anchorRef.current = linkAnchor(link);
+        }
+      }
+    }
+    scheduleRenderRef.current?.();
+  }, [showLabels, highlightedLink, highlightedJoint, isolatedJoint, robotReady, meshRevision]);
 
   useEffect(() => {
     const robot = robotRef.current;
@@ -807,6 +884,14 @@ export default function RobotViewport({
   }, [resetSignal]);
 
   return <div className="viewport-shell" ref={mountRef}>
+    {showLabels && (highlightedJoint || highlightedLink) && (
+      <div className="callout" ref={labelRef} data-joint={!!highlightedJoint} aria-hidden="true">
+        <svg viewBox="0 0 86 38" preserveAspectRatio="none" fill="none">
+          <path d="M0 37 40 1H86" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span>{highlightedJoint || highlightedLink}</span>
+      </div>
+    )}
     {fatal && <div className="viewport-fatal"><strong>三维视图不可用</strong><span>{fatal}</span></div>}
   </div>;
 }
