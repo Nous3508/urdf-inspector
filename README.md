@@ -13,7 +13,7 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 
 实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
 
-本页介绍 `ui/inspection-workflow` 分支的双布局工作台，基于 **0.3.0 Preview 2**。
+[**下载 0.3.0 Preview 2**](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.2) · [Windows 便携包](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF-Inspector-WebView2-0.3.0-preview.2.zip) · [离线 HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF_Inspector-0.3.0-preview.2.html) · [SHA-256 校验值](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/SHA256SUMS.txt)
 
 ## 下载与打开
 
