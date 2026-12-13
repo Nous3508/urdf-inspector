@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Box, CheckCircle2, ChevronDown, CircleHelp, Download, ExternalLink, Eye, EyeOff, FolderOpen, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, RefreshCw, RotateCcw, Send, Settings2, Sparkles, Sun, Tags, Upload, Wifi, WifiOff, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FolderOpen, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, RefreshCw, RotateCcw, Scale, Send, Settings2, Sparkles, Sun, Tags, Upload, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { DiagnosticPanel, JointMotion, PaneDivider, SceneTree } from './components/InspectionPanels';
 import { LinkEditForm, JointEditForm } from './components/PropertyEditors';
 import { LayoutChoices, BrandMark, Welcome, ModelTitle, ModelStats, RenderModes, InspectorTabs, SelectionHeading, DiagnosticStatus } from './components/WorkbenchControls';
 import RobotViewport from './components/RobotViewport';
 import AiPlanModal from './components/AiPlanModal';
+import { AvatarSettings, useChatAvatars } from './components/AvatarSettings';
 import ExportReview from './components/ExportReview';
 import Markdown from './lib/markdown';
 import { buildAssetUrls, decodeText, readFolderFiles, readInputFile, revokeAssetUrls } from './lib/archive';
@@ -79,6 +80,8 @@ function SettingsPage({
   showGrid, setShowGrid,
   showAxes, setShowAxes,
   showLinkFrames, setShowLinkFrames,
+  scaleInertia, setScaleInertia,
+  avatars, saveAvatar, avatarWarning,
   apiProvider, setApiProvider,
   apiKey, setApiKey,
   apiModel, setApiModel,
@@ -181,7 +184,7 @@ function SettingsPage({
   };
 
   const resetSettings = () => {
-    if (!window.confirm('恢复默认设置？API Key 也会被清除。')) return;
+    if (!window.confirm('恢复默认设置？自定义头像和 API Key 也会被清除。')) return;
     setTheme('light');
     setLayout('precision');
     setShowLabels(true);
@@ -189,6 +192,8 @@ function SettingsPage({
     setShowGrid(true);
     setShowAxes(true);
     setShowLinkFrames(false);
+    setScaleInertia(true);
+    saveAvatar(null);
     setApiModel(DEFAULT_API_MODEL);
     setApiReasoningEffort(DEFAULT_REASONING_EFFORT);
     setApiBaseUrl(DEFAULT_API_BASE);
@@ -197,11 +202,15 @@ function SettingsPage({
   };
 
   return <div className="settings-screen">
-    <header className="settings-topbar"><button className="settings-back" onClick={onBack}>← 返回工作台</button><strong>设置</strong><span className="settings-version">v{APP_VERSION}</span></header>
+    <header className="settings-topbar">
+      <button className="settings-back" onClick={onBack}><ArrowLeft size={16} />返回工作台</button>
+      <strong>设置</strong><span className="settings-version">v{APP_VERSION}</span>
+    </header>
     <div className="settings-layout">
       <aside className="settings-nav" aria-label="设置分类">
         <button className={section === 'appearance' ? 'active' : ''} onClick={() => setSection('appearance')}><Sun size={15} />外观与主题</button>
-        <button className={section === 'viewport' ? 'active' : ''} onClick={() => setSection('viewport')}><Box size={15} />模型显示</button>
+        <button className={section === 'viewport' ? 'active' : ''} onClick={() => setSection('viewport')}><Box size={15} />模型设置</button>
+        <button className={section === 'avatars' ? 'active' : ''} onClick={() => setSection('avatars')}><Users size={15} />对话头像</button>
         <button className={section === 'assistant' ? 'active' : ''} onClick={() => setSection('assistant')}><Bot size={15} />联网服务</button>
         <button className={section === 'about' ? 'active' : ''} onClick={() => setSection('about')}><Info size={15} />关于程序</button>
       </aside>
@@ -210,35 +219,50 @@ function SettingsPage({
           <div className="settings-heading"><span className="section-icon"><Sun size={16} /></span><div><h1>外观与主题</h1></div></div>
           <div className="settings-card">
             <LayoutChoices value={layout} onChange={setLayout} />
-            <label>主题模式</label>
-            <div className="theme-choice-grid">
-              <button className={theme === 'dark' ? 'selected' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={15} /><strong>深色</strong></button>
-              <button className={theme === 'light' ? 'selected' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={15} /><strong>浅色</strong></button>
+            <div className="preference-row">
+              <strong>主题模式</strong>
+              <div className="theme-choice-grid" role="group" aria-label="主题模式">
+                <button aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={15} />浅色</button>
+                <button aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={15} />深色</button>
+              </div>
             </div>
-            <div className="settings-actions">
+            <div className="preference-row">
+              <div><strong>重置偏好</strong>
+                <span className="settings-hint">重置外观、模型设置、头像和联网服务，并清除 API Key。</span>
+              </div>
               <button className="settings-back" onClick={resetSettings}>恢复默认设置</button>
-              <span className="settings-hint">布局、主题、渲染、视图开关和联网服务都会恢复默认。</span>
             </div>
           </div>
         </section>}
 
         {section === 'viewport' && <section className="settings-section">
-          <div className="settings-heading"><span className="section-icon"><Box size={16} /></span><div><h1>模型显示</h1></div></div>
+          <div className="settings-heading"><span className="section-icon"><Box size={16} /></span><div><h1>模型设置</h1></div></div>
           <div className="settings-card settings-form">
-            <label>渲染方式
-              <select value={renderMode} onChange={event => setRenderMode(event.target.value)}>
-                {RENDER_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
+            {/* 设置页展开全部渲染方式，图示与工作台使用同一套定义。 */}
+            <span className="settings-label">渲染方式</span>
+            <RenderModes modes={RENDER_MODES} value={renderMode} onChange={setRenderMode} expanded />
             <div className="settings-toggle-list">
               <label className="settings-toggle-row"><span><Tags size={14} />选中对象标注</span><input type="checkbox" checked={showLabels} onChange={event => setShowLabels(event.target.checked)} /><i /></label>
               <label className="settings-toggle-row"><span><Grid3X3 size={14} />显示网格</span><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /><i /></label>
-              <label className="settings-toggle-row"><span><CircleHelp size={14} />显示方向标</span><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /><i /></label>
+              <label className="settings-toggle-row"><span><CircleHelp size={14} />显示方向标和视图立方体</span><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /><i /></label>
               <label className="settings-toggle-row"><span><Layers3 size={14} />显示全部 Link 坐标系</span><input type="checkbox" checked={showLinkFrames} onChange={event => setShowLinkFrames(event.target.checked)} /><i /></label>
             </div>
-            <div className="settings-info"><strong>坐标约定</strong><span>直接匹配 URDF 坐标系，XY 为水平面，Z 轴朝上。</span></div>
+            <p className="settings-hint">视口以 XY 为水平面，Z 轴朝上。</p>
+            {/* 编辑偏好与上方的视图开关分组，避免误以为缩放只影响画面。 */}
+            <div className="settings-mass">
+              <h2>质量与惯量</h2>
+              <label className="settings-toggle-row">
+                <span><Scale size={14} />按质量比例缩放已有惯量</span>
+                <input id="scale-inertia" type="checkbox" role="switch" aria-describedby="scale-inertia-help"
+                  checked={scaleInertia} onChange={event => setScaleInertia(event.target.checked)} />
+                <i />
+              </label>
+              <p className="settings-hint" id="scale-inertia-help">适用于之后的手动编辑和助手批量修改。关闭后，修改质量时保留原惯量。</p>
+            </div>
           </div>
         </section>}
+
+        {section === 'avatars' && <AvatarSettings avatars={avatars} onSave={saveAvatar} warning={avatarWarning} />}
 
         {section === 'assistant' && <section className="settings-section">
           <div className="settings-heading"><span className="section-icon"><Bot size={16} /></span><div><h1>联网服务</h1><p>默认使用 DuckDuckGo 搜索，无需 Key；也可以切换到 DeepSeek 做生成式回答。</p></div></div>
@@ -465,7 +489,7 @@ function reportMarkdown(report) {
   return lines.join('\n');
 }
 
-function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoningEffort, apiBaseUrl, onOpenSettings, onApplyTablePlan, onClose }) {
+function AiPanel({ active, avatars, report, modelRevision, scaleInertia, provider, apiKey, apiModel, apiReasoningEffort, apiBaseUrl, onOpenSettings, onApplyTablePlan, onClose }) {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -474,6 +498,7 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
   const [imageError, setImageError] = useState('');
   const requestRef = useRef(null);
   const chatRef = useRef(null);
+  const lastVisibleMessage = useRef(null);
   const imageInputRef = useRef(null);
   const deepseek = provider === 'deepseek';
   const pendingPlan = messages[planIndex];
@@ -481,8 +506,12 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
   useEffect(() => () => requestRef.current?.abort(), []);
   useEffect(() => {
     const scroll = chatRef.current;
-    if (scroll) scroll.scrollTop = scroll.scrollHeight;
-  }, [messages, busy]);
+    // 只为新消息滚到底部，切换页签时保留用户正在阅读的位置。
+    const latest = messages.at(-1);
+    if (!active || !scroll || !latest || latest === lastVisibleMessage.current) return;
+    scroll.scrollTop = scroll.scrollHeight;
+    lastVisibleMessage.current = latest;
+  }, [active, messages]);
 
   function loadImage(file) {
     if (!file) return;
@@ -517,7 +546,11 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
       setImageError('');
     }
 
-    const reply = message => setMessages(current => [...current, { role: 'assistant', ...message }]);
+    const reply = message => {
+      setMessages(current => [...current, { role: 'assistant', ...message }]);
+      // 同时只有一条请求，用户消息占用下一行。仅在收到新计划时弹窗，取消后不重复打开。
+      if (message.plan) setPlanIndex(messages.length + 1);
+    };
     if (localReply && (!deepseek || !apiKey.trim())) {
       reply({ text: localReply });
       return;
@@ -616,14 +649,17 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
       {!messages.length && <p className="ai-empty">{deepseek ? '可提问、描述要改的参数，或上传参数表图片。' : '可搜索 URDF 问题，或检查当前模型。'}</p>}
       {messages.map((message, index) => (
         <div className={'chat-message ' + message.role} key={index}>
-          <span className="chat-avatar">{message.role === 'assistant' ? <Bot size={13} /> : '你'}</span>
+          <img className="chat-avatar" src={avatars[message.role]} alt={message.role === 'assistant' ? '助手' : '你'} />
           <div className="chat-text">
             {message.image && <img className="chat-image" src={message.image} alt="用户附图" />}
-            {message.reasoning && <details className="chat-reasoning"><summary>思考过程</summary><Markdown text={message.reasoning} /></details>}
+            {message.reasoning && <details className="chat-reasoning">
+              <summary>思考过程<ChevronRight size={14} aria-hidden="true" /></summary>
+              <Markdown text={message.reasoning} />
+            </details>}
             <Markdown text={message.text} />
             {message.plan && (message.applied ? <span className="ai-plan-state">已应用</span> :
               message.modelRevision !== modelRevision ? <span className="ai-plan-state">模型已更新，请重新生成</span> :
-              <button type="button" className="inspection-button ai-review-plan" onClick={() => setPlanIndex(index)}>预览修改计划</button>)}
+              <button type="button" className="inspection-text-button ai-review-plan" onClick={() => setPlanIndex(index)}>查看修改计划<ChevronRight size={13} /></button>)}
           </div>
         </div>
       ))}
@@ -657,7 +693,10 @@ function AiPanel({ report, modelRevision, provider, apiKey, apiModel, apiReasoni
     </form>
     <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={event => { loadImage(event.target.files?.[0]); event.target.value = ''; }} />
     <button type="button" className="ai-settings-link" onClick={onOpenSettings}><Settings2 size={12} />{deepseek ? 'DeepSeek 设置' : 'DuckDuckGo 搜索 · 设置'}</button>
-    {pendingPlan?.plan && <AiPlanModal plan={pendingPlan.plan} report={report} onApply={applyPlan} onClose={() => setPlanIndex(null)} />}
+    {/* 后台请求不能遮挡其他面板，过期计划也不能覆盖后来的手动修改。 */}
+    {active && pendingPlan?.plan && !pendingPlan.applied && pendingPlan.modelRevision === modelRevision &&
+      <AiPlanModal plan={pendingPlan.plan} report={report} scaleInertia={scaleInertia}
+        onApply={applyPlan} onClose={() => setPlanIndex(null)} />}
   </div>;
 }
 
@@ -773,6 +812,7 @@ export default function App() {
   const [expandedLink, setExpandedLink] = useState('');
   const flipRestoreRef = useRef(new Map());
   const [showSettings, setShowSettings] = useState(false);
+  const { avatars, saveAvatar, warning: avatarWarning } = useChatAvatars();
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [progress, setProgress] = useState(0);
@@ -789,7 +829,8 @@ export default function App() {
   });
   const [apiBaseUrl, setApiBaseUrl] = useState(() => readStored('urdf-inspector-api-base', DEFAULT_API_BASE));
   const [rememberApiKey, setRememberApiKey] = useState(() => Boolean(readStored('urdf-inspector-deepseek-key', '')));
-  const [massScaleInertia, setMassScaleInertia] = useState({});
+  // 手动编辑和助手批量修改共用同一偏好，换模型时保留。旧版默认按比例缩放。
+  const [scaleInertia, setScaleInertia] = useState(() => readStored('urdf-inspector-scale-inertia', 'true') !== 'false');
   const [dirty, setDirty] = useState(false);
   const [exportReviewOpen, setExportReviewOpen] = useState(false);
   const importRequestRef = useRef(0);
@@ -820,7 +861,8 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  useEffect(() => {
+  // 首次绘制前同步主题。颜色过渡由 CSS 接管，连续点击时控件始终可以命中。
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('urdf-inspector-theme', theme); } catch { /* local file mode may not expose storage */ }
   }, [theme]);
@@ -833,12 +875,13 @@ export default function App() {
       localStorage.setItem('urdf-inspector-show-grid', String(showGrid));
       localStorage.setItem('urdf-inspector-show-axes', String(showAxes));
       localStorage.setItem('urdf-inspector-show-link-frames', String(showLinkFrames));
+      localStorage.setItem('urdf-inspector-scale-inertia', String(scaleInertia));
       localStorage.setItem('urdf-inspector-api-provider', apiProvider);
       localStorage.setItem('urdf-inspector-api-model', apiModel);
       localStorage.setItem('urdf-inspector-api-reasoning', apiReasoningEffort);
       localStorage.setItem('urdf-inspector-api-base', apiBaseUrl);
     } catch { /* local file mode may not expose storage */ }
-  }, [layout, showLabels, renderMode, showGrid, showAxes, showLinkFrames, apiProvider, apiModel, apiReasoningEffort, apiBaseUrl]);
+  }, [layout, showLabels, renderMode, showGrid, showAxes, showLinkFrames, scaleInertia, apiProvider, apiModel, apiReasoningEffort, apiBaseUrl]);
 
   useEffect(() => {
     try {
@@ -858,7 +901,8 @@ export default function App() {
 
   useEffect(() => {
     if (!showSettings) return undefined;
-    const handleKeyDown = event => { if (event.key === 'Escape') setShowSettings(false); };
+    // 头像预览用独立模态窗口，Esc 先关闭预览。
+    const handleKeyDown = event => { if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setShowSettings(false); };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showSettings]);
@@ -970,7 +1014,6 @@ export default function App() {
     setExpandedLink('');
     flipRestoreRef.current.clear();
     setDirty(false);
-    setMassScaleInertia({});
     const values = {};
     parsed.joints.forEach(joint => {
       const [lower, upper] = defaultJointRange(joint);
@@ -1139,7 +1182,6 @@ export default function App() {
     setShowLinkFrames(visible);
     setLinkFrameVisibility({});
   }, []);
-  const setMassScale = useCallback((name, value) => setMassScaleInertia(current => ({ ...current, [name]: value })), []);
 
   // 校验和 XML 序列化成功后，才一起更新诊断、视口和导出数据。
   const applyEditedXml = useCallback((nextXml, { message, affectsViewport = true } = {}) => {
@@ -1165,8 +1207,7 @@ export default function App() {
   }, []);
   const saveLinkMass = (link, value) => {
     if (sameDraftNumber(value, link.mass)) return;
-    const scale = massScaleInertia[link.name] !== false;
-    const nextXml = updateUrdfLinkMass(urdfText, link.name, value, scale);
+    const nextXml = updateUrdfLinkMass(urdfText, link.name, value, scaleInertia);
     applyEditedXml(nextXml, { affectsViewport: false });
   };
   const flipLink = (link, joint) => {
@@ -1197,7 +1238,7 @@ export default function App() {
   const applyTablePlan = useCallback(plan => {
     let nextXml = urdfText;
     plan.links.forEach(row => {
-      nextXml = updateUrdfLinkMass(nextXml, row.name, row.mass, true);
+      nextXml = updateUrdfLinkMass(nextXml, row.name, row.mass, scaleInertia);
     });
     const jointFields = new Map();
     plan.joints.forEach(row => {
@@ -1220,7 +1261,7 @@ export default function App() {
     for (const joint of nextReport.joints) {
       if (jointFields.has(joint.name)) syncJointPreview(joint, jointFields.get(joint.name));
     }
-  }, [applyEditedXml, report, syncJointPreview, urdfText]);
+  }, [applyEditedXml, report, scaleInertia, syncJointPreview, urdfText]);
   const currentJoint = report?.joints.find(joint => joint.name === selectedJoint);
   const isolatedJoint = isolatedJointName && report?.joints.find(joint => joint.name === isolatedJointName);
   const selectedLink = expandedLink || report?.joints.find(joint => joint.name === selectedJoint)?.child || '';
@@ -1336,6 +1377,8 @@ export default function App() {
       showGrid={showGrid} setShowGrid={setShowGrid}
       showAxes={showAxes} setShowAxes={setShowAxes}
       showLinkFrames={allLinkFramesVisible} setShowLinkFrames={setAllLinkFrames}
+      scaleInertia={scaleInertia} setScaleInertia={setScaleInertia}
+      avatars={avatars} saveAvatar={saveAvatar} avatarWarning={avatarWarning}
       apiProvider={apiProvider} setApiProvider={setApiProvider}
       apiKey={apiKey} setApiKey={setApiKey}
       apiModel={apiModel} setApiModel={setApiModel}
@@ -1411,7 +1454,7 @@ export default function App() {
                 <div className="inspection-menu">
                   {!previewModel && <label><input type="checkbox" checked={showLabels} onChange={event => setShowLabels(event.target.checked)} /> 选中对象标注</label>}
                   <label><input type="checkbox" checked={showGrid} onChange={event => setShowGrid(event.target.checked)} /> 地面网格</label>
-                  <label><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /> 方向标</label>
+                  <label><input type="checkbox" checked={showAxes} onChange={event => setShowAxes(event.target.checked)} /> 方向标和视图立方体</label>
                   {!previewModel && <label><input type="checkbox" checked={allLinkFramesVisible} onChange={event => setAllLinkFrames(event.target.checked)} /> 显示全部 Link 坐标系</label>}
                 </div>
               </details>
@@ -1434,14 +1477,12 @@ export default function App() {
         {showInspector && <aside id="inspection-properties-pane" className="inspection-properties" ref={rightPanelRef} aria-label="检查器">
           {previewModel ? <PreviewPanel model={previewModel} onReset={() => setResetSignal(value => value + 1)} onChoose={() => inputRef.current?.click()} onClose={closePreview} /> : <>
             <InspectorTabs view={inspectorView} onChange={setInspectorView} metrics={metrics} />
-            <div className="inspection-inspector-content" key={inspectorView}>
+            {inspectorView !== 'assistant' && <div className="inspection-inspector-content" key={inspectorView}>
               {inspectorView === 'diagnostics' && <DiagnosticPanel report={report} meshStatus={meshStatus} onRun={rerunDiagnostics} resolveTarget={resolveIssueTarget} onLocate={locateIssue} />}
               {inspectorView === 'source' && <div className="inspection-source"><div className="inspection-section-head"><h2>URDF 源码</h2><button type="button" className="inspection-text-button" onClick={async () => {
                 try { await navigator.clipboard.writeText(urdfText); setNotice('已复制 URDF 源码'); }
                 catch { setNotice('无法访问剪贴板，可直接选择源码文本'); }
               }}>复制</button></div><pre tabIndex={0}>{urdfText}</pre></div>}
-              {inspectorView === 'assistant' && <AiPanel key={workspace?.id} report={report} modelRevision={editRevisionRef.current} provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl}
-                onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }} onApplyTablePlan={applyTablePlan} onClose={() => setInspectorView('properties')} />}
               {inspectorView === 'properties' && <div className="inspection-object">
                 {/* 表单直接显示适用字段。只读数据来自已提交的描述，运动预览只更新当前姿态。 */}
                 {sidebarTab === 'links' && selectedRecord ? <>
@@ -1456,9 +1497,7 @@ export default function App() {
                   <LinkEditForm
                     key={workspace.id + ':' + selectedRecord.name}
                     link={selectedRecord} links={report.links} onSelect={selectLink}
-                    scaleInertia={massScaleInertia[selectedRecord.name] !== false}
                     onMassSave={value => saveLinkMass(selectedRecord, value)}
-                    onScaleChange={value => setMassScale(selectedRecord.name, value)}
                     canFlip={Boolean(incomingJoint)}
                     flipped={flipRestoreRef.current.has(selectedRecord.name)}
                     onFlip={() => flipLink(selectedRecord, incomingJoint)}
@@ -1482,6 +1521,14 @@ export default function App() {
                   />
                 </> : <p className="inspection-panel-empty">从结构树选择 Link 或关节，也可以直接点击模型。</p>}
               </div>}
+            </div>}
+            {/* 页签切换只隐藏助手。更换工作区时卸载旧会话，取消未完成请求并释放附件。 */}
+            <div className="inspection-inspector-content" hidden={inspectorView !== 'assistant'} key={'assistant-' + workspace.id}>
+              <AiPanel active={inspectorView === 'assistant' && !showSettings && !exportReviewOpen}
+                avatars={avatars} report={report} modelRevision={editRevisionRef.current} scaleInertia={scaleInertia}
+                provider={apiProvider} apiKey={apiKey} apiModel={apiModel} apiReasoningEffort={apiReasoningEffort} apiBaseUrl={apiBaseUrl}
+                onOpenSettings={() => { setSettingsSection('assistant'); setShowSettings(true); }}
+                onApplyTablePlan={applyTablePlan} onClose={() => setInspectorView('properties')} />
             </div>
           </>}
         </aside>}

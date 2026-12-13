@@ -22,29 +22,60 @@ import { StructureName } from './InspectionPanels';
 
 // 缩略图沿用当前主题，明确区分工具栏位置和检查器导航方向。
 const layouts = [
-  ['precision', '精密工作台', '常驻三栏，检查器顶部横向导航'],
-  ['immersive', '沉浸视窗', '悬浮面板，检查器右侧纵向导航'],
+  ['precision', '精密工作台', '固定三栏，顶部切换属性与诊断'],
+  ['immersive', '沉浸视窗', '半透明侧栏，右侧纵向切换工具'],
 ];
+
+// 以静态矢量图预览模型和两侧面板，避免为设置页再创建两个 WebGL 场景。
+function ArmPreview() {
+  return <svg viewBox="0 0 146 108" fill="none" strokeLinejoin="round" strokeLinecap="round">
+    <g stroke="currentColor" strokeWidth=".65" opacity=".18">
+      {[-3,-2,-1,0,1,2,3].map(i => <g key={i} transform={'translate(' + (i * 17) + ' 0)'}>
+        <path d="M16 76l85 32M12 108l85-32" />
+      </g>)}
+    </g>
+    <ellipse cx="62" cy="94" rx="28" ry="5" fill="currentColor" opacity=".12" />
+    <path d="M41 85q19-7 38 0v8q-19 7-38 0Z" fill="var(--wb-muted)" />
+    <path d="M44 86l6-14h20l6 14q-16 7-32 0Z" fill="#9ca9ad" />
+    <path d="M51 76h18v8q-9 3-18 0Z" fill="#cdd5d5" />
+    <g stroke="#667578" strokeWidth="19">
+      <path d="M60 72L41 35l58 12" />
+      <path d="M60 72L41 35l58 12" stroke="#c3cccd" strokeWidth="16" />
+      <path d="M55 70L37 32l63 12" stroke="#e1e6e5" strokeWidth="5" />
+    </g>
+    <path d="M43 35l54 11" stroke="#0f977d" strokeWidth="13" />
+    <path d="M44 31l53 11" stroke="#55c4a8" strokeWidth="4" />
+    <path d="M99 46l14 15" stroke="#aebabb" strokeWidth="11" />
+    <path d="M112 62l9-7M114 61l4 9 5 2m-4-16 8 4 2 5" stroke="var(--wb-muted)" strokeWidth="4" />
+    {[[60,72,12],[41,35,12],[99,46,9]].map(([x,y,r]) => <g key={x}>
+      <circle cx={x} cy={y} r={r} fill="#e4e9ea" stroke="#8b969b" />
+      <circle cx={x} cy={y} r={r*.67} fill="#627174" />
+      <circle cx={x} cy={y} r={r*.46} fill="#a8b6b8" />
+    </g>)}
+  </svg>;
+}
 
 export function LayoutChoices({ value, onChange }) {
   return (
     <fieldset className="layout-choices">
       <legend>工作台布局</legend>
-      {layouts.map(([id, name, hint]) => (
-        <button key={id} type="button" data-choice={id} aria-pressed={id === value} onClick={() => onChange(id)}>
-          <span className="layout-sample" aria-hidden="true">
-            <i className="sample-tree" />
-            <i className="sample-tools" />
-            <Box size={29} strokeWidth={1.4} />
-            <i className="sample-inspector" />
-          </span>
-          <strong>
-            {name}
-            {value === id && <Check size={16} />}
-          </strong>
-          <small>{hint}</small>
-        </button>
-      ))}
+      <div className="layout-options" data-selected={value}>
+        {layouts.map(([id, name, hint]) => (
+          <button key={id} type="button" data-choice={id} aria-pressed={id === value} onClick={() => onChange(id)}>
+            <span className="layout-sample" aria-hidden="true">
+              <i className="sample-tree" />
+              <i className="sample-tools" />
+              <ArmPreview />
+              <i className="sample-inspector" />
+            </span>
+            <strong>
+              {name}
+              <span className="layout-check"><Check size={12} strokeWidth={2.5} /></span>
+            </strong>
+            <small>{hint}</small>
+          </button>
+        ))}
+      </div>
     </fieldset>
   );
 }
@@ -316,10 +347,10 @@ function Cube({ mode }) {
   );
 }
 
-export function RenderModes({ modes, value, onChange }) {
+export function RenderModes({ modes, value, onChange, expanded = false }) {
   const selected = modes.find(([id]) => id === value);
   return (
-    <div className="view-modes" role="group" aria-label="模型渲染方式">
+    <div className={expanded ? "settings-modes" : "view-modes"} role="group" aria-label="模型渲染方式">
       {modes.map(([id, label]) => (
         <button
           key={id}
@@ -330,9 +361,10 @@ export function RenderModes({ modes, value, onChange }) {
           onClick={() => onChange(id)}
         >
           <Cube mode={id} />
+          {expanded && label}
         </button>
       ))}
-      <span aria-hidden="true">{selected?.[1]}</span>
+      {!expanded && <span aria-hidden="true">{selected?.[1]}</span>}
     </div>
   );
 }

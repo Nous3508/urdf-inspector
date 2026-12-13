@@ -201,8 +201,42 @@
   box-shadow: var(--soft-shadow);
   border: 1px solid var(--wb-edge);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--wb-panel) 93%, transparent);
+  background: var(--wb-panel);
   overflow: hidden;
+}
+/* 仅在面板下层模糊背景，固定定位的结构树右键菜单仍以窗口为参照。 */
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 1041px) and (not (prefers-reduced-transparency: reduce)) {
+    .inspection-shell[data-layout='immersive'][data-welcome='false']
+      :is(.inspection-structure, .inspection-properties) {
+      position: relative;
+      z-index: 2;
+      background: transparent;
+      border-color: color-mix(in srgb, var(--wb-edge) 72%, transparent);
+      box-shadow: var(--soft-shadow), 0 12px 38px #090f1409;
+    }
+    .inspection-shell[data-layout='immersive'] :is(.inspection-structure, .inspection-properties)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      z-index: -1;
+      pointer-events: none;
+      background: color-mix(in srgb, var(--wb-panel) 76%, transparent);
+      backdrop-filter: blur(15px) saturate(118%);
+      box-shadow: inset 0 1px 0 #ffffff12;
+    }
+    .inspection-shell[data-layout='immersive'] .inspection-structure:has(.inspection-tree-menu) { z-index: 6; }
+    .inspection-shell[data-layout='immersive'] .inspection-properties .ai-panel { background: transparent; }
+    /* 仅在双侧面板背后多绘制一条窄带，不扩大首页或全屏的画布。 */
+    .inspection-shell[data-layout='immersive'] .inspection-grid.has-tree.has-inspector .inspection-viewport:not(:fullscreen) {
+      overflow: visible;
+    }
+    .inspection-shell[data-layout='immersive'] .inspection-grid.has-tree.has-inspector .inspection-viewport:not(:fullscreen) > .viewport-shell {
+      inset-inline: max(-44px, -5cqw);
+      overflow: hidden;
+    }
+  }
 }
 .inspection-shell[data-layout='immersive'] .inspection-properties:has(.inspection-tabs) {
   display: grid;
@@ -221,7 +255,7 @@
   align-items: center;
   padding: 8px 0;
   gap: 8px;
-  background: var(--wb-workspace);
+  background: color-mix(in srgb, var(--wb-workspace) 71%, transparent);
   border: 0;
 }
 .inspection-shell[data-layout='immersive'] .inspection-tabs button {
@@ -278,70 +312,79 @@
 }
 
 /* 设置中的布局示意随主题变色。缩略图不加载模型或开启额外的 WebGL 上下文。 */
-.layout-choices {
+.layout-choices { min-width: 0; padding: 0; margin: 0 0 10px; border: 0; }
+.layout-choices legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 14px; }
+.layout-options {
+  --layout-gap: 18px;
   display: grid;
+  position: relative;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  border: 0;
-  padding: 0;
-  margin: 0 0 10px;
-  min-width: 0;
-}
-.layout-choices legend {
-  color: var(--wb-muted);
-  font-size: 13px;
-  padding: 0;
-  margin-bottom: 12px;
+  gap: var(--layout-gap);
 }
 .layout-choices button {
   display: grid;
   gap: 6px;
   min-width: 0;
-  padding: 10px 10px 13px;
+  padding: 10px 10px 16px;
   background: var(--wb-panel);
   color: var(--wb-ink);
   text-align: left;
   border: 1px solid var(--wb-edge);
-  border-radius: var(--wb-radius-surface);
+  border-radius: 14px;
 }
-.layout-choices button:hover {
-  border-color: var(--wb-muted);
-}
-.layout-choices button[aria-pressed='true'] {
-  border-color: var(--wb-accent);
-  box-shadow: 0 0 0 1px var(--wb-accent);
-}
+.layout-choices button:hover { border-color: var(--wb-muted); }
 .layout-choices strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 5px 4px 0;
+  margin: 8px 6px 0;
   font-weight: 620;
-  font-size: 14px;
+  font-size: 15px;
 }
-.layout-choices small {
-  margin: 0 4px;
-  font-size: 12px;
-  color: var(--wb-muted);
+.layout-choices small { margin: 0 6px; font-size: 12px; color: var(--wb-muted); }
+.layout-check {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--wb-edge);
+  border-radius: 50%;
+  color: transparent;
 }
-.layout-choices strong svg {
-  color: var(--wb-accent);
+[aria-pressed='true'] .layout-check {
+  background: var(--wb-primary);
+  border-color: var(--wb-primary);
+  color: var(--wb-primary-ink);
+}
+/* 同一条轮廓在两项之间滑动，快速往返时从上次中断的位置继续。 */
+.layout-options::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc((100% - var(--layout-gap)) / 2);
+  box-sizing: border-box;
+  border: 2px solid var(--wb-accent);
+  border-radius: 14px;
+  pointer-events: none;
+}
+.layout-options[data-selected='immersive']::after { transform: translateX(calc(100% + var(--layout-gap))); }
+@media (prefers-reduced-motion: no-preference) {
+  .layout-options::after { transition: transform 240ms cubic-bezier(.22,.75,.2,1); }
+  .layout-check { transition: color 160ms, background-color 160ms, border-color 160ms; }
 }
 .layout-sample {
   --sample-inset: 0px;
   position: relative;
   display: grid;
   place-items: center;
-  height: clamp(100px, 16vh, 162px);
+  height: clamp(128px, 20vh, 178px);
   overflow: hidden;
   color: var(--wb-accent);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--canvas);
-  border: 1px solid var(--wb-edge);
+  border: 1px solid var(--wb-rule);
 }
-.layout-sample > svg {
-  margin-right: 6%;
-}
+.layout-sample > svg { width: 50%; height: 90%; margin-right: 6%; }
 .layout-sample i {
   position: absolute;
   top: var(--sample-inset);
@@ -392,13 +435,4 @@
 }
 [data-choice='immersive'] .sample-tools {
   right: 43%;
-}
-.inspection-settings .theme-choice-grid button {
-  gap: 8px;
-  align-items: center;
-}
-.inspection-settings .settings-actions {
-  margin-top: 14px;
-  border-top: 1px solid var(--wb-rule);
-  padding-top: 19px;
 }

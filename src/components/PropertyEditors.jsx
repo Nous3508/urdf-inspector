@@ -149,7 +149,7 @@ function MassDistribution({ links, selected, onSelect }) {
 }
 
 // 姿态按钮直接修改父关节。根 Link 没有父关节，因此不提供翻转操作。
-export function LinkEditForm({ link, links, onSelect, scaleInertia, onMassSave, onScaleChange, canFlip, flipped, onFlip, onSaveError }) {
+export function LinkEditForm({ link, links, onSelect, onMassSave, canFlip, flipped, onFlip, onSaveError }) {
   return (
     <section className="inspection-editor inspection-link-editor" aria-label={'Link 参数 ' + link.name}>
       <h3>质量与惯量</h3>
@@ -159,10 +159,6 @@ export function LinkEditForm({ link, links, onSelect, scaleInertia, onMassSave, 
         onSave={draft => onMassSave(draft.mass)}
         onSaveError={onSaveError}
       />
-      {link.inertia && link.mass > 0 && <label className="inspection-editor-check">
-        <input type="checkbox" checked={scaleInertia} onChange={event => onScaleChange(event.target.checked)} />
-        <span>按质量比例缩放已有惯量</span>
-      </label>}
       <MassDistribution links={links} selected={link} onSelect={onSelect} />
       <InertiaReadout link={link} />
       {canFlip && (

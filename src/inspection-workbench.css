@@ -1,12 +1,36 @@
+/* 只在主题根节点过渡颜色，不截取整个窗口，也不遮挡正在点击的控件。 */
+@property --wb-panel { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-workspace { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-muted { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-edge { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-raised { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-select { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-primary { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-primary-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-joint-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-canvas-base { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wb-canvas-light { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.inspection-shell, .inspection-settings) {
+    transition-property: --wb-panel, --wb-workspace, --wb-bg, --wb-ink, --wb-muted, --wb-edge, --wb-raised, --wb-select, --wb-accent, --wb-primary, --wb-primary-ink, --wb-joint-accent,
+      --wb-canvas-base, --wb-canvas-light;
+    transition-duration: 200ms;
+    transition-timing-function: ease-in-out;
+  }
+}
+
 :is(.inspection-shell, .inspection-settings) {
   /* 设置页共享工作台色板和控件尺寸，便于在两个页面间切换。 */
-  --wb-panel: #222526;
-  --wb-workspace: #191c1e;
-  --wb-bg: #181b1e;
+  --wb-panel: #191a1c;
+  --wb-workspace: #131416;
+  --wb-bg: #0e0f10;
   --wb-ink: #f6f5f2;
   --wb-muted: #b8bfc1;
-  --wb-edge: #3c4041;
-  --wb-raised: #303435;
+  --wb-edge: #343638;
+  --wb-raised: #242629;
   --wb-select: #193f37;
   --wb-accent: #73daba;
   --wb-primary: #98dfc5;
@@ -21,7 +45,9 @@
   --font: "Segoe UI Variable Text", "Segoe UI", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
   --mono: "Consolas", "Cascadia Mono", "HarmonyOS Sans SC", monospace;
-  --canvas: radial-gradient(ellipse at 49% 30%, #34393b, #242729 50%, #1b1e21 93%);
+  --wb-canvas-base: #101112;
+  --wb-canvas-light: #101112;
+  --canvas: var(--wb-canvas-base);
   --soft-shadow: 0 1px 2px #0002, 0 6px 20px #0002;
   --wb-alert: #f5aaa2;
   --wb-alert-bg: #492e2b;
@@ -57,7 +83,9 @@
   --wb-primary: #086952;
   --wb-primary-ink: #fff;
   --wb-joint-accent: #205dbe;
-  --canvas: radial-gradient(ellipse at 52% 23%, #fafaf8 1%, #f1f2ef 60%, #e6e8e5 105%);
+  --wb-canvas-base: #f1f2ef;
+  --wb-canvas-light: #fafaf8;
+  --canvas: radial-gradient(ellipse at 52% 23%, var(--wb-canvas-light) 1%, transparent 60%, #16241c0c 105%), var(--wb-canvas-base);
   --soft-shadow: 0 1px 2px #30342808, 0 4px 14px #30342809;
   --wb-alert: #953f35;
   --wb-alert-bg: #f6e5e0;
@@ -296,6 +324,45 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .inspection-workspace { display: flex; min-width: 0; min-height: 0; flex-direction: column; background: var(--wb-workspace); }
 .inspection-shell .inspection-viewport { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden;
   border: 0; border-radius: 0; box-shadow: none; background: var(--canvas); container: canvas / inline-size; }
+/* 方向立方体的可见轮廓就是鼠标命中区，周围空白仍然可拖动模型。 */
+.inspection-viewport .view-cube {
+  position: absolute;
+  z-index: 3;
+  right: 18px;
+  bottom: 38px;
+  width: clamp(74px, 12cqw, 84px);
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+  --cube-line: #a5b3ba;
+  --cube-face: #344149;
+  --cube-shine: #c1ced6;
+}
+:root[data-theme='light'] .view-cube {
+  --cube-line: #58696e;
+  --cube-face: #899ba1;
+  --cube-shine: #fff;
+}
+.view-cube g { cursor: pointer; pointer-events: auto; outline: none; }
+.view-cube polygon {
+  fill: color-mix(in srgb, var(--cube-shine) var(--shade, 0%), var(--cube-face));
+  fill-opacity: .58;
+  stroke: var(--cube-line);
+  stroke-opacity: .69;
+  stroke-linejoin: round;
+  stroke-width: .85;
+}
+/* 主面更通透，切边稍深。方向文字保留在悬停提示和无障碍名称里。 */
+.view-cube .face polygon { fill-opacity: .42; }
+.view-cube g:is(:hover, :focus-visible) polygon {
+  fill: var(--wb-primary);
+  fill-opacity: .9;
+  stroke: var(--wb-accent);
+  stroke-opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .view-cube polygon { transition: fill-opacity 100ms, stroke-opacity 100ms; }
+}
 .inspection-viewport:fullscreen { width: 100vw; height: 100vh; }
 .inspection-viewport.drop-active { outline: 2px solid var(--wb-accent); outline-offset: -2px; }
 .inspection-viewport-tools { position: absolute; z-index: 4; display: flex; align-items: center; top: 17px; right: 18px; gap: 3px;
@@ -511,29 +578,39 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
   color: var(--wb-muted);
   cursor: pointer;
 }
+/* 用轨道半高定位圆心。边线画在轨道内，不让浏览器缩放时取整的边框挤偏滑块。 */
 .inspection-frame-toggle input {
+  --track-radius: 8px;
   appearance: none;
   position: relative;
   flex: none;
   width: 28px;
-  height: 16px;
+  height: calc(2 * var(--track-radius));
   margin: 0;
   background: var(--wb-raised);
-  border: 1px solid var(--wb-edge);
-  border-radius: 9px;
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--wb-edge);
+  border-radius: var(--track-radius);
   cursor: pointer;
 }
 .inspection-frame-toggle input::before {
   position: absolute;
-  inset: 2px auto auto 2px;
+  top: 50%;
+  left: var(--track-radius);
+  transform: translate(-50%, -50%);
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--wb-muted);
   content: '';
 }
-.inspection-frame-toggle input:checked { background: var(--wb-primary); border-color: var(--wb-primary); }
-.inspection-frame-toggle input:checked::before { inset-inline-start: 14px; background: var(--wb-primary-ink); }
+.inspection-frame-toggle input:checked { background: var(--wb-primary); box-shadow: none; }
+.inspection-frame-toggle input:checked::before { left: calc(100% - var(--track-radius)); background: var(--wb-primary-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .inspection-frame-toggle input::before, .inspection-settings .settings-toggle-row i::after {
+    transition: left 150ms ease, background-color 150ms ease;
+  }
+}
 .inspection-field-grid dd.inspection-geometry-ready {
   display: inline-flex;
   align-items: center;
@@ -706,8 +783,6 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
 }
 .inspection-editor-field :is(input, select):hover { border-color: var(--wb-edge); }
 .inspection-editor-field input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.inspection-shell .inspection-editor-check { display: flex; font-size: 13px; gap: 8px; align-items: center; color: var(--wb-muted); }
-.inspection-shell .inspection-editor-check input { flex: none; margin: 0; width: 14px; height: 14px; }
 .inspection-editor-help { color: var(--wb-muted); font-size: 12px; }
 
 /* 根据字段实际可用宽度排列三轴。侧边导航、滚动条、拖动栏宽都会影响此宽度。 */
@@ -812,7 +887,8 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
-  width: min(620px, calc(100% - 24px));
+  /* 给两列原始数值及单位留足宽度，保持导出数据的完整精度。 */
+  width: min(820px, calc(100% - 48px));
   max-height: min(82dvh, 720px);
   overflow: hidden;
   padding: 16px;
@@ -826,15 +902,15 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
 .inspection-export-head, .inspection-export-actions { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .inspection-export-head h2 { font-size: 17px; font-weight: 650; }
 .inspection-export-head p { margin-top: 4px; color: var(--wb-muted); font-size: 12px; }
-.inspection-export-body { display: grid; align-content: start; gap: 12px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.inspection-export-body { display: grid; align-content: start; gap: 14px; padding-right: 6px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .inspection-export-body .inspection-panel-empty { padding: 10px 0; }
 .inspection-export-object { min-width: 0; border: 1px solid var(--wb-rule); border-radius: var(--wb-radius-control); }
-.inspection-export-object h3 { display: flex; gap: 8px; align-items: baseline; padding: 8px 9px; font-size: 13px; background: var(--wb-raised); }
+.inspection-export-object h3 { display: flex; gap: 8px; align-items: baseline; padding: 9px 12px; font-size: 13px; background: var(--wb-raised); }
 .inspection-export-object h3 span { color: var(--wb-muted); flex: none; font-size: 11px; }
 .inspection-export-object code { overflow-wrap: anywhere; }
 .inspection-export-object table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 12px; }
-.inspection-export-object :is(th, td) { padding: 6px 8px; border-top: 1px solid var(--wb-rule); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
-.inspection-export-object :is(th, td):first-child { width: 27%; }
+.inspection-export-object :is(th, td) { padding: 8px 12px; border-top: 1px solid var(--wb-rule); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+.inspection-export-object :is(th, td):first-child { width: 20%; }
 .inspection-export-object th { color: var(--wb-muted); font-weight: 550; }
 .inspection-export-object td { font-family: 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', monospace; }
 .inspection-export-object td:last-child { color: var(--wb-accent); font-weight: 630; }
@@ -849,8 +925,8 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   border-color: var(--wb-edge);
 }
 .inspection-settings .settings-version { color: var(--wb-muted); font-size: 12px; }
-.inspection-settings .settings-layout { grid-template-columns: 170px minmax(0, 1fr); gap: 24px; max-width: 980px; padding: 24px; }
-.inspection-settings .settings-nav { padding: 0 12px 0 0; border-inline-end: 1px solid var(--wb-rule); }
+.inspection-settings .settings-layout { grid-template-columns: 186px minmax(0, 1fr); gap: 38px; max-width: 1040px; padding: clamp(22px, 5vh, 52px) 26px; }
+.inspection-settings .settings-nav { padding: 0 18px 0 0; border-inline-end: 1px solid var(--wb-rule); }
 .inspection-settings .settings-nav button {
   min-height: 36px;
   color: var(--wb-muted);
@@ -859,10 +935,13 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   font-size: 13px;
 }
 .inspection-settings .settings-nav button:hover { color: var(--wb-ink); background: var(--wb-raised); }
-.inspection-settings .settings-nav button.active { color: var(--wb-ink); background: var(--wb-select); }
+.inspection-settings .settings-nav button.active { color: var(--wb-accent); font-weight: 600; background: var(--wb-select); }
 .inspection-settings .settings-heading { align-items: center; }
-.inspection-settings .settings-heading .section-icon { color: var(--wb-muted); background: none; border: 0; }
-.inspection-settings .settings-heading h1 { font-size: 18px; font-weight: 650; letter-spacing: normal; }
+.inspection-settings .settings-heading .section-icon { display: none; }
+.inspection-settings .settings-section { max-width: none; }
+.inspection-settings .settings-topbar .settings-back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--wb-muted); }
+.inspection-settings .settings-topbar .settings-back:hover { background: var(--wb-raised); color: var(--wb-ink); }
+.inspection-settings .settings-heading h1 { font-size: 22px; font-weight: 650; letter-spacing: normal; }
 /* 动效只在切换时触发。持续绘制的 Canvas 和表单焦点不会随参数变化重建。 */
 @keyframes inspector-reveal {
   from { opacity: .45; transform: translateY(3px); }
@@ -878,9 +957,8 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   .inspection-settings .settings-section-anim { animation: inspector-reveal 120ms ease-out; }
 }
 .inspection-settings .settings-card {
-  padding: 15px 0;
+  padding: 6px 0 20px;
   border: 0;
-  border-top: 1px solid var(--wb-rule);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -893,19 +971,81 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
   font-size: 13px;
 }
 .inspection-settings :is(.settings-back, .theme-choice-grid button, .provider-choice-grid button):hover { border-color: var(--wb-accent); }
-.inspection-settings :is(.theme-choice-grid, .provider-choice-grid) button.selected {
+.inspection-settings .provider-choice-grid button.selected {
   background: var(--wb-select);
   border-color: var(--wb-accent);
   box-shadow: none;
 }
-.inspection-settings .theme-choice-grid { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; }
-.inspection-settings .theme-choice-grid button { display: inline-flex; min-width: 76px; justify-content: center; padding: 7px 12px; }
+/* 主题和恢复默认操作右对齐，解释文字靠近其对应的设置。 */
+.preference-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0 4px; border-top: 1px solid var(--wb-rule); }
+.preference-row strong { font-size: 14px; font-weight: 600; }
+.preference-row .settings-hint { display: block; margin-top: 5px; }
+.preference-row .settings-back { flex: none; }
+.inspection-settings .theme-choice-grid { display: flex; gap: 3px; margin: 0; padding: 3px; border-radius: 10px; background: var(--wb-raised); }
+.inspection-settings .theme-choice-grid button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-width: 84px; padding: 7px 12px; background: transparent; border: 0; color: var(--wb-muted);
+}
+.inspection-settings .theme-choice-grid button[aria-pressed='true'] { background: var(--wb-panel); color: var(--wb-ink); box-shadow: 0 1px 4px #0002; font-weight: 600; }
+.inspection-settings .settings-label { font-size: 14px; font-weight: 600; }
+.settings-modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.settings-modes button {
+  display: grid; place-items: center; gap: 9px; padding: 15px 4px 12px; font: inherit; font-size: 13px;
+  color: var(--wb-muted); border: 1px solid var(--wb-edge); border-radius: 10px; background: var(--wb-panel);
+}
+.settings-modes svg { width: 28px; height: 28px; }
+.settings-modes button:hover { color: var(--wb-ink); border-color: var(--wb-muted); }
+.settings-modes button[aria-pressed='true'] {
+  --tool-face: color-mix(in srgb, var(--wb-select) 52%, var(--wb-panel));
+  color: var(--wb-accent); font-weight: 600; border-color: currentColor; background: var(--tool-face);
+}
+/* 支持自定义选择器的浏览器沿用工作台配色，旧版 WebView 保留原生键盘操作。 */
+@supports (appearance: base-select) {
+  :is(.inspection-settings, .inspection-editor) select,
+  :is(.inspection-settings, .inspection-editor) select::picker(select) { appearance: base-select; }
+  :is(.inspection-settings, .inspection-editor) select::picker(select) {
+    margin-block: 5px; padding: 4px; border-radius: 9px; border: 1px solid var(--wb-edge);
+    background: var(--wb-panel); color: var(--wb-ink); box-shadow: var(--wb-shadow);
+  }
+  :is(.inspection-settings, .inspection-editor) option { padding: 6px 9px; border-radius: 5px; }
+  :is(.inspection-settings, .inspection-editor) option:is(:hover, :focus) { background: var(--wb-raised); }
+  :is(.inspection-settings, .inspection-editor) option:checked { background: var(--wb-select); color: var(--wb-accent); }
+}
 .inspection-settings :is(.settings-card > label, .settings-field, .settings-toggle-row, .settings-info strong) { font-size: 13px; }
 .inspection-settings :is(.settings-info, .settings-toggle-row, .about-row) { border-color: var(--wb-rule); }
 .inspection-settings :is(.settings-heading p, .settings-info span, .settings-hint, .settings-field small, .provider-choice-grid small, .about-card span, .about-copy) {
   color: var(--wb-muted);
   font-size: 12px;
 }
+/* 编辑设置沿用模型显示的开关，整行可点，键盘焦点落在可见滑块上。 */
+.inspection-settings .settings-mass { border-top: 1px solid var(--wb-rule); margin-top: 8px; padding-top: 18px; }
+.inspection-settings .settings-mass h2 { margin: 0 0 6px; font-size: 14px; font-weight: 630; }
+.inspection-settings .settings-form p.settings-hint { margin: -6px 0 0; }
+.inspection-settings .settings-mass .settings-toggle-row { border: 0; }
+.inspection-settings .settings-mass p.settings-hint { margin: 0 0 0 22px; }
+.inspection-settings .settings-toggle-row input:focus-visible + i { outline: 2px solid var(--wb-accent); outline-offset: 3px; }
+.inspection-settings .settings-toggle-row input:checked + i { background: var(--wb-primary); border-color: var(--wb-primary); }
+.inspection-settings .settings-toggle-row input:checked + i::after { background: var(--wb-primary-ink); }
+/* 两个角色分别预览和恢复。取景区与会话使用相同的圆形裁剪。 */
+.avatar-row { display: flex; align-items: center; gap: 12px; padding: 2px 0 15px; border-bottom: 1px solid var(--wb-rule); }
+.avatar-row img { width: 54px; height: 54px; border: 1px solid var(--wb-edge); border-radius: 50%; }
+.avatar-row strong { margin-right: auto; font-size: 14px; font-weight: 550; }
+.avatar-dialog {
+  width: 334px; padding: 18px 21px; text-align: center; border: 1px solid var(--wb-edge);
+  border-radius: var(--wb-radius-surface); background: var(--wb-panel); color: var(--wb-ink); box-shadow: var(--wb-shadow);
+}
+.avatar-dialog header, .avatar-dialog footer, .avatar-dialog label { display: flex; align-items: center; gap: 10px; }
+.avatar-dialog header { justify-content: space-between; }
+.avatar-dialog h2 { font-size: 16px; margin: 0; }
+.avatar-dialog canvas {
+  display: block; margin: 15px auto; border-radius: 50%; background: var(--wb-raised);
+  cursor: grab; touch-action: none; outline: 1px solid var(--wb-edge);
+}
+.avatar-dialog canvas:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 3px; }
+.avatar-dialog canvas:active { cursor: grabbing; }
+.avatar-dialog label { padding: 0 14px; color: var(--wb-muted); }
+.avatar-dialog input { flex: 1; accent-color: var(--wb-accent); }
+.avatar-dialog footer { justify-content: flex-end; margin-top: 18px; }
 .inspection-settings .about-mark { color: var(--wb-accent); background: var(--wb-raised); border-color: var(--wb-edge); border-radius: var(--wb-radius-surface); }
 
 @media (max-width: 640px) {

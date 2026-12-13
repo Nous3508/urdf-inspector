@@ -150,6 +150,28 @@ try {
   assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
   console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
 
+  // 点击当前投影中心，检查切角、斜边和主面最终是否正对用户。画布存在也可能没有刷新。
+  await waitFor("!!document.querySelector('.view-cube .corner[transform]')");
+  assert(await evaluate("document.querySelectorAll('.view-cube g[role=button]').length === 26"), '视图立方体缺少方向');
+  for (const direction of ['1,1,1', '1,1,0', '1,0,0']) {
+    const selector = '.view-cube [data-direction="' + direction + '"]';
+    const position = await evaluate(`(() => {
+      const face = document.querySelector('${selector}');
+      const { e: x, f: y } = face.getScreenCTM();
+      return { x, y, hit: face.contains(document.elementFromPoint(x, y)) };
+    })()`);
+    assert(position.hit, '立方体无法选中 ' + direction);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x: position.x, y: position.y, button: 'left', clickCount: 1 });
+    }
+    await waitFor(`(() => {
+      const { e, f } = document.querySelector('${selector}').transform.baseVal[0].matrix;
+      return Math.hypot(e, f) < 0.01;
+    })()`);
+  }
+  await evaluate("document.querySelector('[aria-label=重置视角]').click()");
+  console.log('PASS 视图立方体的角、边和主面切换');
+
   // 通过输入事件进入真正的数字编辑流程，避免直接修改 DOM 造成假阳性。
   const inputNumber = async (selector, text) => {
     await evaluate('document.querySelector(' + JSON.stringify(selector) + ').select()');
@@ -347,6 +369,62 @@ try {
   await waitFor("document.querySelector('.workspace-head h1')?.innerText === 'Folder Smoke'", 15000);
   assert(!(await evaluate("!!document.querySelector('.package-hint')")), '文件夹导入后仍然提示缺少网格');
   console.log('PASS 文件夹导入：package:// 路径');
+
+  // 在隔离的测试配置中重载演示模型。拦截接口以验证异步请求，不向外发送数据。
+  await evaluate("document.querySelector('.settings-button').click()");
+  await waitFor("!!document.querySelector('.settings-nav')");
+  await evaluate("document.querySelector('.settings-nav button:nth-child(2)').click()");
+  await waitFor("document.querySelector('#scale-inertia')?.checked");
+  assert(await evaluate("document.querySelectorAll('.settings-modes button').length === 5"), '渲染选项未完整展示');
+  await evaluate("document.querySelector('#scale-inertia').click()");
+  await waitFor("localStorage.getItem('urdf-inspector-scale-inertia') === 'false'");
+  await evaluate(`localStorage.setItem('urdf-inspector-api-provider', 'deepseek');
+    localStorage.setItem('urdf-inspector-deepseek-key', 'offline-test-only')`);
+  await send('Page.reload');
+  await waitFor("!!document.querySelector('.welcome-demo')", 30000);
+  await evaluate("document.querySelector('.welcome-demo').click()");
+  await waitFor("!!document.querySelector('.assistant-tab')");
+  const answer = {
+    reply: ['质量对照', '| Link | 原质量 | 新质量 |', '|---|---:|---:|', '| **link_2** | 0.8 | 1.6 |'].join('\n'),
+    plan: { links: [{ name: 'link_2', mass: 1.6 }], joints: [] },
+  };
+  const stub = { choices: [{ message: { reasoning_content: '核对单位', content: JSON.stringify(answer) } }] };
+  await evaluate(`window.fetch = () => new Promise(resolve => {
+    window.deliver = () => resolve({ ok: true, json: async () => (${JSON.stringify(stub)}) });
+  }); document.querySelector('.assistant-tab').click()`);
+  await waitFor("!!document.querySelector('.chat-input textarea')?.offsetWidth");
+  await inputNumber('.chat-input textarea', '修改 link_2 的质量');
+  await pressEnter();
+  await waitFor("!!window.deliver");
+  await evaluate("document.querySelector('.inspection-tabs button').click()");
+  await waitFor("!document.querySelector('.chat-input textarea').offsetWidth");
+  await evaluate('window.deliver()');
+  await waitFor("!!document.querySelector('.md-table tbody strong')");
+  assert(!await evaluate("!!document.querySelector('.ai-plan-modal')"), '后台答复打断了属性操作');
+  await evaluate("document.querySelector('.assistant-tab').click()");
+  await waitFor("document.querySelector('.ai-plan-modal')?.open");
+  assert(!await evaluate("!!document.querySelector('.header-export')"), '未经确认写入了修改');
+  await evaluate("document.querySelector('.ai-plan-actions button').click()");
+  await waitFor("!document.querySelector('.ai-plan-modal')");
+  await evaluate("document.querySelector('.chat-reasoning summary').click()");
+  await inputNumber('.chat-input textarea', '下一条草稿');
+  await evaluate("document.querySelector('.settings-button').click()");
+  await waitFor("!!document.querySelector('.settings-topbar')");
+  await evaluate("document.querySelector('.settings-topbar .settings-back').click()");
+  await waitFor("!document.querySelector('.settings-overlay')");
+  assert(await evaluate(`document.querySelector('.chat-input textarea').value === '下一条草稿'
+    && document.querySelector('.chat-reasoning').open
+    && !document.querySelector('.ai-plan-modal')
+    && [...document.querySelectorAll('.chat-avatar')].filter(img => img.naturalWidth > 0).length === 2`), '对话、头像或取消状态丢失');
+  await evaluate("document.querySelector('.ai-review-plan').click()");
+  await waitFor("document.querySelector('.ai-plan-modal')?.open");
+  await evaluate("document.querySelector('.ai-plan-actions .primary-button').click()");
+  await waitFor("!!document.querySelector('.header-export')");
+  await evaluate("document.querySelector('.header-export').click()");
+  await waitFor("document.querySelector('.inspection-export-review')?.open");
+  const massReview = await evaluate("document.querySelector('.inspection-export-body').innerText");
+  assert(massReview.includes('1.6 kg') && !massReview.includes('ixx'), '助手未遵守关闭惯量缩放的设置');
+  console.log('PASS 助手保留对话、头像、Markdown 表格、自动确认窗及惯量偏好');
 
   console.log('SMOKE OK');
 } catch (error) {

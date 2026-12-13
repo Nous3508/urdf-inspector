@@ -6,6 +6,8 @@ import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import URDFLoader from 'urdf-loader';
+import ViewCube from './ViewCube';
+import { createViewMotion } from '../lib/camera-view';
 import { createTurntable, finishShowcase } from '../lib/showcase';
 import { isLinkFrameVisible, resolveAssetPath } from '../lib/urdf';
 import { createMeshEdgeQueue, GEOMETRY_EDGE_NAME } from '../lib/mesh-edges';
@@ -115,7 +117,7 @@ function linkAnchor(link) {
 }
 
 // 渲染结束后复用世界变换投影一次。平移或试动关节不会重新测量网格或触发 React 渲染。
-function positionLabel(element, anchor, camera, size, point) {
+function positionLabel(element, anchor, camera, size, point, inset) {
   if (!element) return;
   if (!anchor) {
     element.hidden = true;
@@ -127,14 +129,17 @@ function positionLabel(element, anchor, camera, size, point) {
   const x = (point.x + 1) * size.x / 2;
   const y = (1 - point.y) * size.y / 2;
   element.hidden = !Number.isFinite(x + y) || Math.abs(point.z) > 1
-    || x < 4 || x > size.x - 4 || y < 4 || y > size.y - 4 || size.x < 340 || size.y < 180;
+    || x < inset + 4 || x > size.x - inset - 4 || y < 4 || y > size.y - 4 || size.x - inset * 2 < 340 || size.y < 180;
   if (element.hidden) return;
 
   // 靠近边缘时折向内侧，并给上方工具栏和下方方向标留出空间。
-  const radius = anchor.radius * size.y / (2 * Math.tan(camera.fov * Math.PI / 360) * distance);
+  const visibleHeight = camera.isOrthographicCamera
+    ? camera.top - camera.bottom
+    : 2 * Math.tan(camera.fov * Math.PI / 360) * distance;
+  const radius = anchor.radius * size.y / visibleHeight;
   const reach = Math.min(150, size.y * 0.26, Math.max(46, Math.round(radius * 0.58)));
   // 首次显示优先靠近外侧。经过中心线时保留方向，空间不足再折返。
-  const sideSpace = Math.min(205, size.x * 0.46);
+  const sideSpace = inset + Math.min(205, (size.x - 2 * inset) * 0.46);
   anchor.left ??= x < size.x / 2;
   if (x < sideSpace) anchor.left = false;
   if (size.x - x < sideSpace) anchor.left = true;
@@ -143,7 +148,7 @@ function positionLabel(element, anchor, camera, size, point) {
   element.classList.toggle('to-left', left);
   element.classList.toggle('to-bottom', below);
   element.style.setProperty('--reach', reach + 'px');
-  element.style.setProperty('--available', Math.max(64, (left ? x : size.x - x) - 100) + 'px');
+  element.style.setProperty('--available', Math.max(64, (left ? x : size.x - x) - inset - 100) + 'px');
   element.style.transform = 'translate(' + x + 'px,' + y + 'px)';
 }
 
@@ -225,6 +230,8 @@ export default function RobotViewport({
   onSelectLink,
 }) {
   const mountRef = useRef(null);
+  const cubeRef = useRef(null);
+  const viewMotionRef = useRef(null);
   const labelRef = useRef(null);
   const anchorRef = useRef(null);
   const sceneRef = useRef(null);
@@ -413,7 +420,11 @@ export default function RobotViewport({
     // Middle-button rotation matches the common SolidWorks interaction.
     orbit.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
     orbit.mouseButtons.RIGHT = THREE.MOUSE.PAN;
-    const markInteraction = () => { userInteractedRef.current = true; };
+    // 用户重新拖动或缩放时，立即把镜头控制权交还给鼠标。
+    const markInteraction = () => {
+      viewMotionRef.current?.interrupt();
+      userInteractedRef.current = true;
+    };
     orbit.addEventListener('start', markInteraction);
     // 空场景时把观察点放在原点附近，模型加载后会由 fitCamera 重新居中。
     orbit.target.set(0, 0, 0.4);
@@ -421,24 +432,30 @@ export default function RobotViewport({
 
     const canvas = renderer.domElement;
     const logicalSize = new THREE.Vector2();
+    let sideInset = 0;
+    let displayedCamera = camera;
     const baseQuaternion = new THREE.Quaternion();
 
     let frame = null;
     let renderFailed = false;
     const labelPoint = new THREE.Vector3();
-    const render = () => {
+    const render = now => {
       frame = null;
       try {
+        viewMotionRef.current?.advance(now);
         // Damping emits another change while the camera is still moving.
         orbit.update();
         renderer.getSize(logicalSize);
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, logicalSize.x, logicalSize.y);
         renderer.clear();
-        renderer.render(scene, camera);
-        positionLabel(labelRef.current, anchorRef.current, camera, logicalSize, labelPoint);
+        // 绘制、拾取和标注使用同一帧的投影，防止切换到平行投影后点错零件。
+        displayedCamera = viewMotionRef.current.projection();
+        renderer.render(scene, displayedCamera);
+        cubeRef.current?.update(displayedCamera);
+        positionLabel(labelRef.current, anchorRef.current, displayedCamera, logicalSize, labelPoint, sideInset);
         if (!gizmoScene.visible) return;
-        const gizmoSize = Math.min(88, Math.floor(logicalSize.x * 0.26), Math.floor(logicalSize.y * 0.2));
+        const gizmoSize = Math.min(88, Math.floor((logicalSize.x - 2 * sideInset) * 0.26), Math.floor(logicalSize.y * 0.2));
         if (gizmoSize < 20) return;
         const gizmoMargin = 14;
         renderer.clearDepth();
@@ -447,8 +464,8 @@ export default function RobotViewport({
         gizmoCamera.lookAt(0, 0, 0);
         const root = robotRef.current;
         gizmoGroup.quaternion.copy(root ? root.getWorldQuaternion(baseQuaternion) : baseQuaternion.identity());
-        renderer.setScissor(gizmoMargin, gizmoMargin, gizmoSize, gizmoSize);
-        renderer.setViewport(gizmoMargin, gizmoMargin, gizmoSize, gizmoSize);
+        renderer.setScissor(gizmoMargin + sideInset, gizmoMargin, gizmoSize, gizmoSize);
+        renderer.setViewport(gizmoMargin + sideInset, gizmoMargin, gizmoSize, gizmoSize);
         renderer.setScissorTest(true);
         renderer.render(gizmoScene, gizmoCamera);
         renderer.setScissorTest(false);
@@ -462,6 +479,7 @@ export default function RobotViewport({
     const scheduleRender = () => {
       if (frame === null && !renderFailed) frame = requestAnimationFrame(render);
     };
+    viewMotionRef.current = createViewMotion(orbit, scheduleRender);
     scheduleRenderRef.current = scheduleRender;
     orbit.addEventListener('change', scheduleRender);
 
@@ -470,8 +488,12 @@ export default function RobotViewport({
       const height = mount.clientHeight || 520;
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
+      // 沉浸模式将画面延伸到玻璃侧栏边缘，构图和方向标仍按中间可见区域计算。
+      const viewWidth = Math.min(width, mount.parentElement.clientWidth || width);
+      sideInset = (width - viewWidth) / 2;
+      camera.aspect = viewWidth / height;
+      if (sideInset) camera.setViewOffset(viewWidth, height, -sideInset, 0, width, height);
+      else camera.clearViewOffset();
       renderer.setSize(width, height, false);
       if (showcaseRef.current && !userInteractedRef.current) robotFitRef.current?.();
       scheduleRender();
@@ -505,7 +527,7 @@ export default function RobotViewport({
       if (!rect.width || !rect.height) return;
       pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
       robot.updateMatrixWorld(true);
-      raycaster.setFromCamera(pointer, camera);
+      raycaster.setFromCamera(pointer, displayedCamera);
       const hit = raycaster.intersectObject(robot, true).find(item => item.object.isMesh && isVisibleInScene(item.object));
       let link = hit?.object;
       while (link && !link.isURDFLink) link = link.parent;
@@ -518,6 +540,7 @@ export default function RobotViewport({
 
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
+      viewMotionRef.current = null;
       scheduleRenderRef.current = null;
       edgeQueue.cancel();
       resizeObserver.disconnect();
@@ -548,7 +571,8 @@ export default function RobotViewport({
     const isLight = theme === 'light';
     const grid = scene.getObjectByName('helper-grid');
     grid.material.color.set(isLight ? '#757971' : '#a8b7bd');
-    grid.material.opacity = isLight ? 0.13 : 0.1;
+    // 仅加强地面线条的对比度，保留远端淡出和模型本身的照明。
+    grid.material.opacity = isLight ? 0.28 : 0.21;
     const floor = scene.getObjectByName('helper-floor');
     floor.material.opacity = isLight ? 0.08 : 0.18;
     const key = scene.getObjectByName('helper-key');
@@ -673,8 +697,10 @@ export default function RobotViewport({
       if (!robot || !camera || !orbit) return false;
       const bounds = measureRobotBounds(robot);
       if (bounds.isEmpty()) return false;
+      viewMotionRef.current?.reset();
       const radius = frameBounds(bounds, camera, orbit, showcase);
-      linkFrameScaleRef.current = Math.max(radius * 0.12, 0.02);
+      // 坐标轴按当前可见模型的包围球放大，孤立关节时随新视野重算，不影响左下方向标。
+      linkFrameScaleRef.current = Math.max(radius * 0.20, 0.03);
       linkAxesRef.current.forEach(helper => helper.scale.setScalar(linkFrameScaleRef.current));
       scheduleRenderRef.current?.();
       return true;
@@ -705,6 +731,12 @@ export default function RobotViewport({
     linkAxesRef.current.clear();
     Object.entries(robot.links || {}).forEach(([name, link]) => {
       const helper = new THREE.AxesHelper(1);
+      // Link 原点常位于零件内部。辅助线在实体之后绘制，不写入深度，也不参与拾取。
+      helper.setColors(0xf05150, 0x20b36b, 0x368df5);
+      helper.material.depthTest = false;
+      helper.material.depthWrite = false;
+      helper.material.transparent = true;
+      helper.renderOrder = 10;
       helper.scale.setScalar(linkFrameScaleRef.current);
       helper.name = `link-axis:${name}`;
       helper.raycast = () => {};
@@ -857,6 +889,7 @@ export default function RobotViewport({
     const fit = () => {
       const bounds = new THREE.Box3().setFromObject(previewObject);
       if (bounds.isEmpty()) return;
+      viewMotionRef.current?.reset();
       frameBounds(bounds, camera, orbit);
       scheduleRenderRef.current?.();
     };
@@ -883,15 +916,22 @@ export default function RobotViewport({
     robotFitRef.current?.();
   }, [resetSignal]);
 
-  return <div className="viewport-shell" ref={mountRef}>
-    {showLabels && (highlightedJoint || highlightedLink) && (
-      <div className="callout" ref={labelRef} data-joint={!!highlightedJoint} aria-hidden="true">
-        <svg viewBox="0 0 86 38" preserveAspectRatio="none" fill="none">
-          <path d="M0 37 40 1H86" stroke="currentColor" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <span>{highlightedJoint || highlightedLink}</span>
-      </div>
-    )}
-    {fatal && <div className="viewport-fatal"><strong>三维视图不可用</strong><span>{fatal}</span></div>}
-  </div>;
+  // 立方体与画布并列，点击切角不会触发模型拾取或 OrbitControls 拖动。
+  return <>
+    {showAxes && !showcase && !fatal && <ViewCube ref={cubeRef} onView={direction => {
+      userInteractedRef.current = true;
+      viewMotionRef.current?.start(direction);
+    }} />}
+    <div className="viewport-shell" ref={mountRef}>
+      {showLabels && (highlightedJoint || highlightedLink) && (
+        <div className="callout" ref={labelRef} data-joint={!!highlightedJoint} aria-hidden="true">
+          <svg viewBox="0 0 86 38" preserveAspectRatio="none" fill="none">
+            <path d="M0 37 40 1H86" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <span>{highlightedJoint || highlightedLink}</span>
+        </div>
+      )}
+      {fatal && <div className="viewport-fatal"><strong>三维视图不可用</strong><span>{fatal}</span></div>}
+    </div>
+  </>;
 }

@@ -1,5 +1,5 @@
 /* 只有助手页获得独立的纵向布局，属性和诊断仍沿用各自的滚动区。 */
-.inspection-properties .inspection-inspector-content:has(> .ai-panel) {
+.inspection-properties .inspection-inspector-content:not([hidden]):has(> .ai-panel) {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -54,25 +54,31 @@
   scrollbar-color: var(--wb-edge) transparent;
 }
 .inspection-properties .ai-panel .ai-empty { padding: 10px 3px; color: var(--wb-muted); }
-.inspection-properties .ai-panel .ai-review-plan { margin-top: 6px; }
+.inspection-properties .ai-panel .ai-review-plan { display: inline-flex; align-items: center; gap: 3px; margin-top: 6px; font-size: 12px; }
 .inspection-properties .ai-panel .ai-plan-state { display: block; margin-top: 6px; color: var(--wb-muted); font-size: 12px; }
 .inspection-properties .ai-panel .chat-message {
-  gap: 7px;
+  gap: 9px;
   min-width: 0;
-  padding: 9px 3px;
-  border-bottom: 1px solid var(--wb-rule);
+  padding: 10px 2px;
 }
-.inspection-properties .ai-panel .chat-message:last-child { border-bottom: 0; }
 .inspection-properties .ai-panel .chat-message .chat-avatar {
-  width: 22px;
-  height: 22px;
-  color: var(--wb-accent);
-  background: var(--wb-select);
-  border: 0;
-  border-radius: var(--wb-radius-control);
-  font-size: 11px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--wb-raised);
+  border: 1px solid var(--wb-rule);
+  object-fit: cover;
 }
-.inspection-properties .ai-panel .chat-message.user .chat-avatar { color: var(--wb-ink); background: var(--wb-raised); }
+/* 右侧消息以图文为整体靠右，长句和表格仍然从左向右阅读。 */
+.inspection-properties .ai-panel .chat-message.user { flex-direction: row-reverse; }
+.inspection-properties .ai-panel .user .chat-text {
+  flex: 0 1 auto;
+  max-width: min(80%, calc(100% - 44px));
+  padding: 7px 11px;
+  border-radius: 13px 4px 13px 13px;
+  background: color-mix(in srgb, var(--wb-select) 74%, var(--wb-panel));
+}
+.inspection-properties .ai-panel .assistant .chat-text { padding-top: 4px; }
 .inspection-properties .ai-panel .chat-text .markdown {
   color: var(--wb-ink);
   font-size: 13px;
@@ -91,9 +97,32 @@
 .inspection-properties .ai-panel .chat-text .markdown .md-code { background: var(--wb-bg); border-color: var(--wb-edge); border-radius: var(--wb-radius-control); }
 .inspection-properties .ai-panel .chat-text .markdown .md-code code { background: none; }
 .inspection-properties .ai-panel .chat-text .markdown .md-hr { border-top-color: var(--wb-edge); }
-.inspection-properties .ai-panel .chat-reasoning { background: transparent; border-color: var(--wb-edge); border-radius: var(--wb-radius-control); }
-.inspection-properties .ai-panel .chat-reasoning summary { color: var(--wb-muted); font-size: 12px; }
-.inspection-properties .ai-panel .chat-image { max-width: 100%; border-color: var(--wb-edge); border-radius: var(--wb-radius-control); }
+/* 保留原生 details 的键盘操作，只用小箭头和细线表达展开层级。 */
+.inspection-properties .ai-panel .chat-reasoning { background: none; border: 0; padding: 0; margin: 0 0 5px; }
+.inspection-properties .ai-panel .chat-reasoning summary {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 24px;
+  list-style: none; color: var(--wb-muted); font-size: 12px; border-radius: 4px;
+}
+.inspection-properties .ai-panel .chat-reasoning summary::-webkit-details-marker { display: none; }
+.inspection-properties .ai-panel .chat-reasoning summary:hover { color: var(--wb-accent); }
+.inspection-properties .ai-panel .chat-reasoning[open] svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .inspection-properties .ai-panel .chat-reasoning summary svg { transition: transform 125ms ease; }
+}
+.inspection-properties .ai-panel .chat-reasoning .markdown {
+  margin: 5px 0 12px 2px; padding: 1px 0 1px 11px; border-left: 2px solid var(--wb-edge);
+  color: var(--wb-muted); font-size: 12px; line-height: 1.65;
+}
+.inspection-properties .ai-panel .chat-image {
+  max-width: 100%; margin-left: auto; object-fit: contain;
+  border-color: var(--wb-edge); border-radius: var(--wb-radius-control);
+}
+/* 宽表在消息内部滚动，不撑大助手面板。参数和小数使用等宽数字。 */
+.ai-panel .md-table { max-width: 100%; overflow-x: auto; margin: 9px 0; border: 1px solid var(--wb-edge); border-radius: 7px; scrollbar-width: thin; }
+.ai-panel .md-table table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ai-panel .md-table :is(th, td) { padding: 6px 9px; text-align: left; overflow-wrap: normal; white-space: nowrap; }
+.ai-panel .md-table th { background: var(--wb-raised); font-weight: 600; }
+.ai-panel .md-table td { border-top: 1px solid var(--wb-rule); }
 .inspection-properties .ai-panel .typing { padding: 7px 0 8px 32px; }
 .inspection-properties .ai-panel .typing span { background: var(--wb-accent); }
 
@@ -215,8 +244,15 @@
   box-shadow: none;
 }
 .inspection-properties .ai-panel .ai-plan-modal { color: var(--wb-ink); background: var(--wb-panel); border-color: var(--wb-edge); border-radius: var(--wb-radius-surface); box-shadow: var(--wb-shadow); }
-.inspection-properties .ai-panel .ai-plan-head .eyebrow { display: none; }
-.inspection-properties .ai-panel .ai-plan-head strong { color: var(--wb-ink); }
+/* 标题和操作始终可见，长计划只滚动中间的修改清单。 */
+.inspection-properties .ai-panel .ai-plan-modal[open] {
+  display: flex; flex-direction: column; width: min(660px, calc(100% - 48px)); overflow: hidden;
+}
+.ai-plan-modal::backdrop, .avatar-dialog::backdrop { background: #0e1418a6; }
+.ai-plan-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ai-plan-body .ai-plan-section:first-child { margin-top: 0; }
+.inspection-properties .ai-panel .ai-plan-note { margin: 6px 0 14px; }
+.inspection-properties .ai-panel .ai-plan-head strong { color: var(--wb-ink); font-size: 16px; }
 .inspection-properties .ai-panel :is(.ai-plan-head button, .ai-plan-note, .ai-plan-section h4, .ai-plan-row em) { color: var(--wb-muted); }
 .inspection-properties .ai-panel :is(.ai-plan-note, .ai-plan-section h4, .ai-plan-row) { font-size: 12px; }
 .inspection-properties .ai-panel .ai-plan-table { border-color: var(--wb-edge); border-radius: var(--wb-radius-control); }
