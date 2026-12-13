@@ -1321,6 +1321,12 @@ export default function App() {
   }
 
   function selectLink(name, focusHeading = false) {
+    // 关节也会高亮子链。清空两种选择，同时保留当前页签、孤立范围和预览姿态。
+    if (name === null) {
+      setExpandedLink('');
+      setSelectedJoint('');
+      return;
+    }
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
     setInspectorView('properties');
     setSidebarTab('links');
@@ -1443,7 +1449,7 @@ export default function App() {
               onError={showWelcome ? undefined : handleViewportError} expectedMeshCount={expectedMeshCount}
               onMeshLoad={showWelcome ? undefined : handleMeshLoad} onMeshError={showWelcome ? undefined : handleMeshError} onMeshStatus={showWelcome ? undefined : handleMeshStatus}
               showLinkFrames={!showWelcome && showLinkFrames} linkFrameVisibility={showWelcome ? null : linkFrameVisibility} theme={theme} highlightedLink={showWelcome ? '' : selectedLink}
-              highlightedJoint={expandedLink ? '' : currentJoint?.name} isolatedJoint={isolatedJoint?.name} onSelectLink={showWelcome ? undefined : selectLink} />
+              highlightedJoint={expandedLink ? '' : currentJoint?.name} isolatedJoint={isolatedJoint?.name} onSelectLink={report ? selectLink : undefined} />
             {/* 工具列在视口之内，全屏时仍能选择显示模式或退出。 */}
             {currentName && <div className="inspection-viewport-tools" role="group" aria-label="模型视图工具">
               <RenderModes modes={RENDER_MODES} value={renderMode} onChange={setRenderMode} />
@@ -1482,7 +1488,7 @@ export default function App() {
               {inspectorView === 'source' && <div className="inspection-source"><div className="inspection-section-head"><h2>URDF 源码</h2><button type="button" className="inspection-text-button" onClick={async () => {
                 try { await navigator.clipboard.writeText(urdfText); setNotice('已复制 URDF 源码'); }
                 catch { setNotice('无法访问剪贴板，可直接选择源码文本'); }
-              }}>复制</button></div><pre tabIndex={0}>{urdfText}</pre></div>}
+              }}>复制</button></div><pre tabIndex={0} aria-label="URDF 源码内容">{urdfText}</pre></div>}
               {inspectorView === 'properties' && <div className="inspection-object">
                 {/* 表单直接显示适用字段。只读数据来自已提交的描述，运动预览只更新当前姿态。 */}
                 {sidebarTab === 'links' && selectedRecord ? <>
@@ -1519,7 +1525,7 @@ export default function App() {
                     onSave={changes => saveJointFields(currentJoint, changes)}
                     onSaveError={setNotice}
                   />
-                </> : <p className="inspection-panel-empty">从结构树选择 Link 或关节，也可以直接点击模型。</p>}
+                </> : <p className="inspection-panel-empty">选择 Link 或关节以查看属性。</p>}
               </div>}
             </div>}
             {/* 页签切换只隐藏助手。更换工作区时卸载旧会话，取消未完成请求并释放附件。 */}

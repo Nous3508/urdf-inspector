@@ -1183,8 +1183,6 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; backgroun
 .ai-plan-modal { width: min(560px, 100%); max-height: min(82vh, 760px); overflow-y: auto; padding: 18px; border: 1px solid var(--ui-line-strong, var(--line)); border-radius: 14px; background: var(--ui-panel, var(--panel)); box-shadow: 0 24px 80px rgba(0,0,0,.45); }
 .ai-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ai-plan-head .eyebrow { display: block; margin-bottom: 3px; }
-.ai-plan-head strong { display: block; color: var(--text); font-size: 14px; }
-.ai-plan-head button { border: 0; background: transparent; color: var(--ui-text-3); padding: 4px; cursor: pointer; }
 .ai-plan-note { margin: 9px 0 14px; color: var(--ui-text-3); font-size: 10px; line-height: 1.55; }
 .ai-plan-section { margin-top: 12px; }
 .ai-plan-section h4 { margin: 0 0 6px; color: var(--ui-text-2); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }

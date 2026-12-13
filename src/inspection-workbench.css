@@ -657,7 +657,25 @@ button.tree-disclosure:hover { background: var(--wb-edge); }
 .inspection-range::-moz-range-track { height: 4px; border-radius: 4px; background: var(--wb-edge); }
 .inspection-range::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--wb-accent); }
 .inspection-range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--wb-accent); }
-.inspection-source pre { max-width: 100%; padding: 10px; overflow: auto; color: var(--wb-ink); background: var(--wb-bg); border: 1px solid var(--wb-edge); border-radius: 7px; font-size: 12px; }
+/* 源码行再长也只让 pre 自身双向滚动，让标题、复制和横向滚动条始终在视野内。 */
+.inspection-source {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+}
+.inspection-source pre {
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--wb-ink);
+  background: var(--wb-bg);
+  border: 1px solid var(--wb-edge);
+  border-radius: 7px;
+  font: 12px/1.6 var(--mono);
+}
 .inspection-panel-empty { color: var(--wb-muted); }
 .inspection-preview h2 { font-size: 16px; font-weight: 650; }
 .inspection-preview-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -900,6 +918,8 @@ button.diagnostic-item:hover { background: var(--wb-raised); }
 }
 .inspection-export-review::backdrop { background: #0e1418a6; }
 .inspection-export-head, .inspection-export-actions { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+/* 初始焦点在静态标题上，仅隐藏该标题的轮廓，按钮仍使用全局键盘焦点样式。 */
+:is(.inspection-export-head, .ai-plan-head) h2[tabindex="-1"]:focus { outline: none; }
 .inspection-export-head h2 { font-size: 17px; font-weight: 650; }
 .inspection-export-head p { margin-top: 4px; color: var(--wb-muted); font-size: 12px; }
 .inspection-export-body { display: grid; align-content: start; gap: 14px; padding-right: 6px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }

@@ -529,7 +529,12 @@ export default function RobotViewport({
       robot.updateMatrixWorld(true);
       raycaster.setFromCamera(pointer, displayedCamera);
       const hit = raycaster.intersectObject(robot, true).find(item => item.object.isMesh && isVisibleInScene(item.object));
-      let link = hit?.object;
+      // 复用上面的单击判定。网格外的地面也算空白，拖动和其他鼠标键不会触发取消。
+      if (!hit) {
+        notify(null);
+        return;
+      }
+      let link = hit.object;
       while (link && !link.isURDFLink) link = link.parent;
       if (link?.urdfName) notify(link.urdfName);
     };

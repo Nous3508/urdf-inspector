@@ -172,6 +172,26 @@ try {
   await evaluate("document.querySelector('[aria-label=重置视角]').click()");
   console.log('PASS 视图立方体的角、边和主面切换');
 
+  // 从视口左侧空白处拖动与单击，覆盖带指针捕获的真实拾取流程。
+  const useBlankCanvas = async (dx = 0) => {
+    const point = await evaluate(`(() => {
+      const rect = document.querySelector('.inspection-viewport').getBoundingClientRect();
+      return { x: rect.left + 24, y: rect.top + rect.height / 2 };
+    })()`);
+    const event = { ...point, button: 'left', clickCount: 1 };
+    await send('Input.dispatchMouseEvent', { ...event, type: 'mousePressed', buttons: 1 });
+    if (dx) await send('Input.dispatchMouseEvent', { ...event, type: 'mouseMoved', x: point.x + dx, buttons: 1 });
+    await send('Input.dispatchMouseEvent', { ...event, type: 'mouseReleased', x: point.x + dx });
+  };
+  await evaluate("document.querySelector('.structure-object[title=link_1]').click()");
+  await waitFor("!!document.querySelector('.link-row.is-selected') && !!document.querySelector('.callout')");
+  await useBlankCanvas(16);
+  assert(await evaluate("!!document.querySelector('.link-row.is-selected')"), '旋转误取消了 Link');
+  await useBlankCanvas();
+  await waitFor("!!document.querySelector('.inspection-object .inspection-panel-empty')");
+  assert(!await evaluate("!!document.querySelector('.structure-row.is-selected, .callout')"), '取消 Link 后仍有选中行或标注');
+  console.log('PASS 视口拖动保留选择，单击空白处取消选择');
+
   // 通过输入事件进入真正的数字编辑流程，避免直接修改 DOM 造成假阳性。
   const inputNumber = async (selector, text) => {
     await evaluate('document.querySelector(' + JSON.stringify(selector) + ').select()');
@@ -213,12 +233,29 @@ try {
     assert(await evaluate("document.querySelector('.viewport-canvas') === window.originalCanvas"), '布局重建了画布');
     assert(await evaluate("document.querySelector('.inspection-frame-toggle input').checked"), '布局丢失了坐标系开关');
     assert(await evaluate("document.querySelector('.inspection-editor-mass input').value === '1.75'"), '布局丢失了已修改的质量');
+
+    // 两种布局的滚动容器不同，横向滚动条都应能在源码第一行直接操作。
+    await evaluate("document.querySelector('.inspection-tabs [title=源码]').click()");
+    await waitFor("!!document.querySelector('.inspection-source pre')");
+    const scrollsInPlace = await evaluate(`(() => {
+      const pre = document.querySelector('.inspection-source pre');
+      const pane = pre.closest('.inspection-inspector-content');
+      pre.scrollLeft = 60;
+      const atTop = pre.scrollLeft > 0 && pre.scrollTop === 0;
+      pre.scrollTop = 80;
+      return atTop && pre.scrollTop > 0 && pre.scrollLeft > 0 && pane.scrollHeight <= pane.clientHeight + 1;
+    })()`);
+    assert(scrollsInPlace, layout + ' 源码未在可见区域内独立双向滚动');
+    await evaluate("document.querySelector('.inspection-tabs [title=属性]').click()");
+    await waitFor("!!document.querySelector('.inspection-editor-mass input')");
   }
   console.log('PASS 外观设置、模型编辑和画布保留');
   await evaluate("document.querySelector('.inspection-link-posture button').click()");
   await waitFor("document.querySelector('.inspection-link-posture button').innerText === '恢复原姿态'");
   await evaluate("document.querySelector('.header-export').click()");
   await waitFor("document.querySelector('.inspection-export-review')?.open");
+  // 确认窗打开时焦点落在静态标题，保留 Tab 进入可操作按钮的路径。
+  assert(await evaluate("document.activeElement.id === 'inspection-export-heading'"), '导出确认初始焦点错误');
   const firstReview = await evaluate("document.querySelector('.inspection-export-body').innerText");
   assert(firstReview.includes('1.1 kg') && firstReview.includes('1.75 kg') && firstReview.includes('ixx') && firstReview.includes('姿态 RPY'), '清单缺少质量、惯量或姿态');
   await evaluate("document.querySelector('.inspection-export-actions button').click()");
@@ -280,6 +317,11 @@ try {
   await evaluate("document.querySelector('.inspection-tree-menu [role=menuitem]').click()");
   await waitFor("document.querySelector('.inspection-isolation span')?.title === 'joint_2'");
   assert(!await evaluate("!!document.querySelector('.header-export')"), '孤立显示不应创建修改');
+  // 清除关节支链的高光时，不切换右栏也不退出孤立。
+  await evaluate("document.querySelector('.inspection-tabs [title=源码]').click()");
+  await useBlankCanvas();
+  await waitFor("!document.querySelector('.structure-row.is-selected, .callout')");
+  assert(await evaluate("!!document.querySelector('.inspection-source') && !!document.querySelector('.inspection-isolation')"), '取消选择改变了页签或孤立范围');
   await evaluate("document.querySelector('.inspection-isolation button').click()");
   await waitFor("!document.querySelector('.inspection-isolation')");
   console.log('PASS 结构树：右键孤立对应关节并恢复完整视图');
@@ -403,6 +445,10 @@ try {
   assert(!await evaluate("!!document.querySelector('.ai-plan-modal')"), '后台答复打断了属性操作');
   await evaluate("document.querySelector('.assistant-tab').click()");
   await waitFor("document.querySelector('.ai-plan-modal')?.open");
+  // 发送消息的回车不能意外触发关闭或确认，也不应禁用键盘焦点提示。
+  assert(await evaluate("document.activeElement.id === 'ai-plan-heading'"), '批量确认初始焦点错误');
+  await pressEnter();
+  assert(await evaluate("!!document.querySelector('.ai-plan-modal[open]')"), '回车误关批量确认窗');
   assert(!await evaluate("!!document.querySelector('.header-export')"), '未经确认写入了修改');
   await evaluate("document.querySelector('.ai-plan-actions button').click()");
   await waitFor("!document.querySelector('.ai-plan-modal')");

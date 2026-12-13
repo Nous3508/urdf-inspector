@@ -1,21 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import useReviewDialog from './useReviewDialog';
 import { X } from 'lucide-react';
 import { formatLimit } from '../lib/ai-plan';
 
 export default function AiPlanModal({ plan, report, scaleInertia, onApply, onClose }) {
   const [error, setError] = useState('');
-  const dialogRef = useRef(null);
-
-  useEffect(() => {
-    // 自动弹窗时默认聚焦首个关闭按钮，避免发送消息的回车误触确认。
-    const dialog = dialogRef.current;
-    const trigger = document.activeElement;
-    dialog.showModal();
-    return () => {
-      dialog.close();
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-    };
-  }, []);
+  const dialogRef = useReviewDialog();
 
   const apply = () => {
     try {
@@ -26,9 +16,12 @@ export default function AiPlanModal({ plan, report, scaleInertia, onApply, onClo
     }
   };
 
-  return <dialog className="ai-plan-modal" ref={dialogRef} aria-label="批量修改确认"
+  return <dialog className="ai-plan-modal" ref={dialogRef} aria-labelledby="ai-plan-heading"
     onCancel={event => { event.preventDefault(); onClose(); }}>
-      <div className="ai-plan-head"><strong>批量修改确认</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></div>
+      <header className="ai-plan-head">
+        <h2 id="ai-plan-heading" tabIndex={-1}>批量修改确认</h2>
+        <button type="button" className="inspection-icon" aria-label="关闭" onClick={onClose}><X size={16} /></button>
+      </header>
       <p className="ai-plan-note">请核对名称、单位和数值，确认后写入当前工作区。
         {plan.links.length > 0 && (scaleInertia ? '原质量有效时，已有惯量将按质量比例缩放。' : '修改质量时将保留原惯量。')}
       </p>

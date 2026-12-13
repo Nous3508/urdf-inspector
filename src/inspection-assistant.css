@@ -252,7 +252,9 @@
 .ai-plan-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .ai-plan-body .ai-plan-section:first-child { margin-top: 0; }
 .inspection-properties .ai-panel .ai-plan-note { margin: 6px 0 14px; }
-.inspection-properties .ai-panel .ai-plan-head strong { color: var(--wb-ink); font-size: 16px; }
+/* 与导出核对窗口使用同尺寸的关闭按钮，Tab 导航仍有清晰的焦点轮廓。 */
+.ai-plan-modal .ai-plan-head { align-items: center; }
+.ai-plan-modal .ai-plan-head h2 { color: var(--wb-ink); font-size: 16px; }
 .inspection-properties .ai-panel :is(.ai-plan-head button, .ai-plan-note, .ai-plan-section h4, .ai-plan-row em) { color: var(--wb-muted); }
 .inspection-properties .ai-panel :is(.ai-plan-note, .ai-plan-section h4, .ai-plan-row) { font-size: 12px; }
 .inspection-properties .ai-panel .ai-plan-table { border-color: var(--wb-edge); border-radius: var(--wb-radius-control); }

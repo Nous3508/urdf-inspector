@@ -1,23 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import useReviewDialog from './useReviewDialog';
 import { Download, X } from 'lucide-react';
 import { buildExportChanges } from '../lib/export-changes';
 
 export default function ExportReview({ original, current, onConfirm, onClose }) {
-  const dialogRef = useRef(null);
+  const dialogRef = useReviewDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const changes = buildExportChanges(original, current);
-
-  useEffect(() => {
-    // 使用浏览器的模态焦点范围，关闭后回到顶栏的导出入口。
-    const dialog = dialogRef.current;
-    const trigger = document.activeElement;
-    dialog.showModal();
-    return () => {
-      dialog.close();
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-    };
-  }, []);
 
   const confirm = async () => {
     setError('');
@@ -38,7 +28,7 @@ export default function ExportReview({ original, current, onConfirm, onClose }) 
     }}>
     <header className="inspection-export-head">
       <div>
-        <h2 id="inspection-export-heading">确认导出修改</h2>
+        <h2 id="inspection-export-heading" tabIndex={-1}>确认导出修改</h2>
         <p>请核对相对导入文件的参数变化。</p>
       </div>
       <button type="button" className="inspection-icon" aria-label="关闭" disabled={busy} onClick={onClose}><X size={16} /></button>
