@@ -13,18 +13,28 @@ URDF Inspector 是一个在浏览器本地运行的 URDF 检查与三维预览�
 
 实现上使用 React、Three.js 和 urdf-loader，支持 STL、DAE、OBJ、GLB、GLTF 网格；构建脚本会把 JS 与 CSS 内联成单个 HTML 文件，直接双击即可运行。
 
-> **0.3.0-preview.1 预览版**：新增顶部诊断弹窗、AI 聊天/修改计划、Link 卡片编辑、Link 翻转和封闭网格惯量估算。预览版可能存在未覆盖的边界情况，重要模型请保留原包。
+> **[0.3.0 Preview 2 已发布](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.2)**　可在精密工作台和沉浸视窗之间切换。用视图立方体切换观察方向，单击视口空白处取消高光。源码支持双向滚动，批量修改和导出前均可核对差异。
+>
+> [查看 Preview 2 使用说明与截图](https://github.com/Nous3508/urdf-inspector/blob/v0.3.0-preview.2/README.md) · [更新记录](https://github.com/Nous3508/urdf-inspector/blob/v0.3.0-preview.2/CHANGELOG.md)
 
 ## 下载
 
-Windows 10/11 免安装版：[最新 Release](https://github.com/Nous3508/urdf-inspector/releases/latest)。解压后双击 `URDF Inspector.exe`。
+| 版本 | 下载 | 打开方式 |
+| --- | --- | --- |
+| Preview 2 桌面版 | [Windows ZIP](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF-Inspector-WebView2-0.3.0-preview.2.zip) | 完整解压后双击 `URDF Inspector.exe` |
+| Preview 2 网页版 | [离线 HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF_Inspector-0.3.0-preview.2.html) | 用桌面浏览器直接打开 |
+| 稳定版 | [最新稳定版](https://github.com/Nous3508/urdf-inspector/releases/latest) | 从发布页下载便携包，解压后运行 |
 
-当前预览版：[v0.3.0-preview.1](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.1)（包含诊断弹窗、AI 修改计划、Link 翻转与封闭网格惯量估算）。
+[Preview 2 的 SHA-256 校验值](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/SHA256SUMS.txt) · 建议在使用预览版前保留原始模型包。
+
+### Windows 桌面版要求
 
 - x64，Windows 10/11
 - 需要 .NET Framework 4.8 和 WebView2 Runtime（系统一般自带）
 - 未签名，首次运行可能触发 SmartScreen
 - 应用按约 1100 CSS 像素的最小宽度布局；1280×800 屏幕在 200% 缩放下会被裁切
+
+以下截图和操作说明对应 `main` 分支。使用 Preview 2 时，请参阅[双布局工作台指南](https://github.com/Nous3508/urdf-inspector/blob/v0.3.0-preview.2/README.md)。
 
 <p align="center">
   <img src="docs/images/hero.png" alt="URDF Inspector 工作台" width="100%" />
