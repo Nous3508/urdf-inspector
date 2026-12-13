@@ -14,6 +14,8 @@ export default defineConfig({
   // 相对路径，便于 dist 产物放在任意子目录。
   base: './',
   build: {
+    // Vite collects license notices from the dependencies actually bundled.
+    license: { fileName: 'THIRD-PARTY-NOTICES.md' },
     // 单入口、单 chunk：构建后的脚本没有 import/export，可以被内联成普通脚本，
     // 从而支持直接双击 dist/index.html（file:// 下模块脚本会被 CORS 拦截）。
     modulePreload: false,

@@ -6,6 +6,7 @@ release/
 
 # build output — the shipped single-file HTML is committed, build scratch is not
 dist/assets/
+dist/THIRD-PARTY-NOTICES.md
 
 # local test harness: CDP scripts, screenshots, sample zips
 .tmp-cdp/
