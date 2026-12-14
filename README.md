@@ -1,6 +1,15 @@
 <h1 align="center">URDF Inspector</h1>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Nous3508/urdf-inspector?style=flat-square&amp;labelColor=0F1216&amp;color=6096F8" alt="License"></a>
+  <img src="https://img.shields.io/badge/node-%5E20.19%20%7C%7C%20%3E%3D22.12-339933?style=flat-square&amp;labelColor=0F1216&amp;logo=node.js&amp;logoColor=white" alt="Node">
+  <img src="https://img.shields.io/badge/react-19.3-61DAFB?style=flat-square&amp;labelColor=0F1216&amp;logo=react&amp;logoColor=06181f" alt="React">
+  <img src="https://img.shields.io/badge/build-single--file-E5B567?style=flat-square&amp;labelColor=0F1216" alt="Single file build">
+  <a href="https://github.com/Nous3508/urdf-inspector/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20portable-67C99B?style=flat-square&amp;labelColor=0F1216" alt="Download"></a>
+  <a href="https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml"><img src="https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
@@ -224,8 +233,6 @@ Install the Microsoft Edge WebView2 Runtime if it is missing. SW URDF Studio, a 
 If WebView2 fails to start, check `%LOCALAPPDATA%\URDFInspector\host.log`. If that directory is not writable, the host falls back to `user-data\host.log` beside the executable. The log and error dialog report the actual data directory.
 
 ## Tests
-
-[![Windows build and tests](https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml/badge.svg)](https://github.com/Nous3508/urdf-inspector/actions/workflows/ci.yml)
 
 ```bash
 npm run build
