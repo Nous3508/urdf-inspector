@@ -100,7 +100,7 @@ robot_description/
 4. Valid edits are saved to the current workspace. Invalid inputs show an explanation. Press Esc to discard the value you're typing.
 5. Choose **Export changes** (导出修改), compare edits against the imported file, and choose **Confirm export** (确认导出). The new `*-edited.zip` includes the updated description and original resources. [See the export review](docs/images/v2-export-review.png)
 
-**UI preview branch** — The welcome screen introduces the logo and controls in sequence. Selection markers move between tree rows, inspector tabs and settings categories. The footer shows mesh loading progress. Joint loads update immediately and briefly highlight after movement stops. New assistant replies reveal paragraphs and tables in sequence. Enable reduced motion in your system settings to skip these animations.
+**Interface animations** — The welcome screen introduces the logo and controls in sequence. Selection markers move between tree rows, inspector tabs and settings categories. The footer shows mesh loading progress. Joint loads update immediately and briefly highlight after movement stops. New assistant replies reveal paragraphs and tables in sequence. Enable reduced motion in your system settings to skip these animations.
 
 ## Motion and engineering checks
 
