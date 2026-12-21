@@ -714,10 +714,17 @@ export default function RobotViewport({
 
     const isNewImport = showcase || fittedSignalRef.current !== fitSignal || fittedCameraRef.current !== cameraRef.current;
     if (isNewImport) userInteractedRef.current = false;
+    // 仅在首次成功对焦时淡入画布，不移动相机，也不为动效持续重绘三维场景。
+    let reveal = isNewImport && !showcase;
     const fitTimers = [];
     const applyFit = () => {
       if (disposed || userInteractedRef.current) return;
       if (fitCamera()) {
+        if (reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          rendererRef.current?.domElement.animate?.([{ opacity: .72 }, { opacity: 1 }],
+            { duration: 230, easing: 'ease-out' });
+        }
+        reveal = false;
         fittedSignalRef.current = fitSignal;
         fittedCameraRef.current = cameraRef.current;
       }

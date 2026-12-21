@@ -1,3 +1,4 @@
+import { useSelectionMotion } from './components/useSelectionMotion';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FolderOpen, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, RefreshCw, RotateCcw, Scale, Send, Settings2, Sparkles, Sun, Tags, Upload, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { Motion, Symmetry, Recalculate } from "./components/Analysis";
@@ -93,6 +94,7 @@ function SettingsPage({
   onBack,
 }) {
   const [section, setSection] = useState(initialSection);
+  const navRef = useSelectionMotion('button.active', section);
   const [update, setUpdate] = useState({ status: 'idle' });
   const [showKey, setShowKey] = useState(false);
   const [connection, setConnection] = useState({ status: 'idle', message: '' });
@@ -208,7 +210,7 @@ function SettingsPage({
       <strong>设置</strong><span className="settings-version">v{APP_VERSION}</span>
     </header>
     <div className="settings-layout">
-      <aside className="settings-nav" aria-label="设置分类">
+      <aside ref={navRef} className="settings-nav" aria-label="设置分类">
         <button className={section === 'appearance' ? 'active' : ''} onClick={() => setSection('appearance')}><Sun size={15} />外观与主题</button>
         <button className={section === 'viewport' ? 'active' : ''} onClick={() => setSection('viewport')}><Box size={15} />模型设置</button>
         <button className={section === 'avatars' ? 'active' : ''} onClick={() => setSection('avatars')}><Users size={15} />对话头像</button>
@@ -511,7 +513,19 @@ function AiPanel({ active, avatars, report, modelRevision, scaleInertia, provide
     const latest = messages.at(-1);
     if (!active || !scroll || !latest || latest === lastVisibleMessage.current) return;
     scroll.scrollTop = scroll.scrollHeight;
+    // 仅对新增消息分块显现，保留 Markdown 表格结构与历史消息的阅读位置。
+    const previous = lastVisibleMessage.current;
     lastVisibleMessage.current = latest;
+    if (previous?.text === latest.text || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const item = scroll.querySelectorAll('.chat-message')[messages.length - 1];
+    if (!item?.animate) return;
+    item.animate([{ opacity: .3, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 180, easing: 'ease-out' });
+    if (latest.role === 'assistant') {
+      const blocks = item.querySelectorAll('.chat-text > .markdown > :nth-child(-n+8)');
+      blocks.forEach((block, index) => block.animate([{ opacity: 0 }, { opacity: 1 }],
+        { duration: 155, delay: index * 35, fill: 'backwards', easing: 'ease-out' }));
+    }
   }, [active, messages]);
 
   function loadImage(file) {
@@ -1605,7 +1619,10 @@ export default function App() {
           active={showDiagnostics} onOpen={() => setInspectorView('diagnostics', true)} />
           : <span>{previewModel ? '单文件预览' : '等待打开文件'}</span>}
         {dirty && <b>未导出修改</b>}
-        {meshStatus?.expected > 0 && <span className="inspection-footer-mesh">网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ' · ' + meshStatus.failed + ' 个失败' : ''}</span>}
+        {meshStatus?.expected > 0 && <span className="inspection-footer-mesh">
+          {/* 真实进度包含已结束的失败项，计数仍独立显示成功与失败。 */}
+          {meshStatus.pending > 0 && <progress aria-label="网格加载进度" max={meshStatus.expected} value={meshStatus.loaded + meshStatus.failed} />}
+          网格 {meshStatus.loaded}/{meshStatus.expected}{meshStatus.failed ? ' · ' + meshStatus.failed + ' 个失败' : ''}</span>}
       </footer>
       {exportReviewOpen && workspace && <ExportReview
         original={workspace.originalReport} current={staticReport}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { estimate } from '../lib/solid';
 import { JointMotion } from './InspectionPanels';
 import { gravity, movable, symmetry, workspacePoints } from '../lib/motion';
@@ -25,11 +25,29 @@ export function Motion({ report, values, change, selected, onSelect, setCloud })
     setCloud(cloud.value);
     return () => setCloud(null);
   }, [cloud, setCloud]);
+  const panel = useRef(null);
+  const lastReadings = useRef(new WeakMap());
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // 单个定时器合并连续拖动，避免为每个关节或每帧创建动画。
+    const timer = setTimeout(() => {
+      const readings = lastReadings.current;
+      for (const output of panel.current?.querySelectorAll('.analysis-joint output') ?? []) {
+        const before = readings.get(output);
+        if (before && before !== output.textContent) {
+          output.animate?.([{ translate: '0 -2px', opacity: .72 }, { translate: '0 0', opacity: 1 }],
+            { duration: 170, easing: 'ease-out' });
+        }
+        readings.set(output, output.textContent);
+      }
+    }, 90);
+    return () => clearTimeout(timer);
+  }, [values, report]);
   const loads = attempt(() => gravity(report, values));
   // 保留 URDF 定义顺序，选中时只改变当前行样式。
   const joints = report.joints.filter(movable);
   return (
-    <div className="analysis-pane">
+    <div className="analysis-pane" ref={panel}>
       <h3>末端工作空间</h3>
       <div className="analysis-row">
         <select aria-label="末端 Link" value={tip} onChange={(e) => setTip(e.target.value)}>

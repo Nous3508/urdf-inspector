@@ -150,6 +150,18 @@ try {
   assert(demo.canvasWidth > 300, `画布过窄：${demo.canvasWidth}`);
   console.log('PASS 演示模型：4 links / 3 joints / 0 warning');
 
+  // 连点应取消未完成的折叠，正常折叠、展开后深层节点仍可用。
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  const branch = "document.querySelector('.link-row .tree-disclosure[aria-expanded]')";
+  await evaluate(branch + '.click();' + branch + '.click()');
+  await sleep(200);
+  assert(await evaluate("document.querySelectorAll('.joint-row').length === 3"), '连续点击后树节点丢失');
+  await evaluate(branch + '.click()');
+  await waitFor("document.querySelectorAll('.joint-row').length === 0");
+  await evaluate(branch + '.click()');
+  await waitFor("document.querySelectorAll('.joint-row').length === 3");
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  console.log('PASS 模型树连点、折叠与展开');
   // 点击当前投影中心，检查切角、斜边和主面最终是否正对用户。画布存在也可能没有刷新。
   await waitFor("!!document.querySelector('.view-cube .corner[transform]')");
   assert(await evaluate("document.querySelectorAll('.view-cube g[role=button]').length === 26"), '视图立方体缺少方向');

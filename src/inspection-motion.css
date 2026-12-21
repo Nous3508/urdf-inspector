@@ -61,3 +61,98 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* 折叠图标和进度信息即使关闭动画也要准确反映当前状态。 */
+.tree-disclosure[aria-expanded='true'] > svg { rotate: 90deg; }
+.inspection-footer-mesh progress {
+  width: 78px;
+  height: 5px;
+  vertical-align: middle;
+  margin-inline-end: 9px;
+  accent-color: var(--wb-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 启动时徽标从底座往上组合，标题、说明和操作按阅读次序出现。 */
+  .inspection-shell[data-welcome='true'] .inspection-mark path {
+    animation: brand-assemble 460ms cubic-bezier(.18,.8,.2,1) backwards;
+  }
+  .inspection-shell[data-welcome='true'] .inspection-mark path:nth-child(3) { animation-delay: 75ms; }
+  .inspection-shell[data-welcome='true'] .inspection-mark path:nth-child(2) { animation-delay: 145ms; }
+  .inspection-shell .inspection-welcome-content { animation: none; }
+  .inspection-welcome-content > :is(h1,p,.file-buttons) {
+    animation: welcome-arrive 410ms cubic-bezier(.18,.78,.19,1) backwards;
+  }
+  .inspection-welcome-content > p { animation-delay: 65ms; }
+  .inspection-welcome-content > .file-buttons { animation-delay: 125ms; }
+
+  /* 只移动按钮内部图标，保留原来的点击范围。 */
+  :is(.inspection-header,.inspection-viewport-tools,.file-buttons) :is(button,summary) > svg {
+    transition: translate 165ms ease-out, scale 145ms ease-out;
+  }
+  :is(.inspection-header,.inspection-viewport-tools,.file-buttons) :is(button:enabled,summary):hover > svg {
+    translate: 0 -1px;
+    scale: 1.08;
+  }
+  :is(.inspection-header,.inspection-viewport-tools,.file-buttons) :is(button:enabled,summary):active > svg {
+    translate: 0 0;
+    scale: .9;
+    transition-duration: 65ms;
+  }
+  .tree-disclosure > svg { transition: rotate 175ms cubic-bezier(.25,.8,.3,1); }
+
+  /* 不对滑块位置与扭矩值插值，避免显示值落后于实际姿态。 */
+  .inspection-shell .inspection-range::-webkit-slider-thumb {
+    transition: box-shadow 145ms, scale 145ms ease-out;
+  }
+  .inspection-shell .inspection-range:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 0 1px var(--wb-accent), 0 0 0 5px color-mix(in srgb, var(--wb-accent) 13%, transparent);
+  }
+  .inspection-shell .inspection-range:active::-webkit-slider-thumb { scale: 1.15; }
+  .analysis-joint output {
+    font-variant-numeric: tabular-nums;
+    transition: background-color 180ms;
+    border-radius: 5px;
+  }
+  .analysis-joint:has(.inspection-range:active) output {
+    background: color-mix(in srgb, var(--wb-joint-accent) 15%, transparent);
+  }
+
+  /* 设置沿用页签的滑动底色，切换时只让右侧字段轻移。 */
+  .inspection-settings .settings-nav button { position: relative; isolation: isolate; }
+  .inspection-settings .settings-nav button.active { background: transparent; }
+  .inspection-settings .settings-nav button.active::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform-origin: top left;
+    z-index: -1;
+    background: var(--wb-select);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .inspection-settings .settings-section-anim { animation: pane-arrive 200ms ease-out; }
+  .inspection-settings .settings-toggle-row i { transition: background-color 170ms, box-shadow 170ms; }
+  .inspection-settings .settings-toggle-row i::after {
+    transition: left 195ms cubic-bezier(.2,.86,.25,1.14), background-color 150ms;
+  }
+  .layout-options button .layout-sample { transition: scale 190ms ease; }
+  .layout-options button:hover .layout-sample { scale: .98; }
+
+  /* 等待指示仅在请求期间运行，收到消息后由实际内容接替。 */
+  .inspection-properties .ai-panel .typing span { animation: reply-wave 1.1s ease-in-out infinite; }
+  .inspection-properties .ai-panel .typing span:nth-child(2) { animation-delay: 130ms; }
+  .inspection-properties .ai-panel .typing span:nth-child(3) { animation-delay: 260ms; }
+}
+@keyframes brand-assemble {
+  from { opacity: 0; transform: translateY(-7px); }
+  to { transform: translateY(0); }
+}
+@keyframes welcome-arrive {
+  from { opacity: 0; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes reply-wave {
+  0%, 65%, 100% { opacity: .4; translate: 0 0; }
+  30% { opacity: 1; translate: 0 -3px; }
+}

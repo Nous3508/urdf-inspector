@@ -1,6 +1,7 @@
+import { useBranchMotion } from './useBranchMotion';
 import { useSelectionMotion } from './useSelectionMotion';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleDot, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpRight, Box, CheckCircle2, ChevronRight, CircleAlert, CircleDot, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { defaultJointRange, formatJointValue } from '../lib/urdf';
 
 export function PaneDivider({ side, targetId, label }) {
@@ -252,14 +253,7 @@ export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, 
     contextMenu.trigger.focus({ preventScroll: true });
   }
 
-  function toggle(name) {
-    setFolded(previous => {
-      const next = new Set(previous);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
-  }
+  const toggle = useBranchMotion(folded, setFolded, filter);
 
   return <>
     <div className="structure-heading">
@@ -277,7 +271,7 @@ export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, 
           const { joint } = row;
           const active = Boolean(selectedJoint) && selectedJoint === joint.name;
           return (
-            <div className={'structure-row joint-row' + (active ? ' is-selected' : '')} key={'joint-' + row.index} style={depth}>
+            <div className={'structure-row joint-row' + (active ? ' is-selected' : '')} key={'joint-' + row.index} style={depth} data-depth={row.depth}>
               <span className="tree-disclosure" aria-hidden="true" />
               <button className="structure-object" type="button" aria-pressed={active} onClick={() => onJoint(joint.name)} title={joint.name}
                 {...menuProps(reachableJoints.has(joint.name) ? joint.name : '')}>
@@ -288,10 +282,10 @@ export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, 
         }
         const active = Boolean(selectedLink) && selectedLink === row.name;
         return (
-          <div className={'structure-row link-row' + (active ? ' is-selected' : '')} key={'link-' + row.name} style={depth}>
+          <div className={'structure-row link-row' + (active ? ' is-selected' : '')} key={'link-' + row.name} style={depth} data-depth={row.depth}>
             {row.branch && !filter ? (
-              <button type="button" className="tree-disclosure" aria-label={(folded.has(row.name) ? '展开 ' : '折叠 ') + row.name} aria-expanded={!folded.has(row.name)} onClick={() => toggle(row.name)}>
-                {folded.has(row.name) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              <button type="button" className="tree-disclosure" aria-label={(folded.has(row.name) ? '展开 ' : '折叠 ') + row.name} aria-expanded={!folded.has(row.name)} onClick={event => toggle(row.name, event.currentTarget)}>
+                <ChevronRight size={13} />
               </button>
             ) : <span className="tree-disclosure" aria-hidden="true" />}
             <button className="structure-object" type="button" aria-pressed={active} onClick={() => onLink(row.name)} title={row.name}
