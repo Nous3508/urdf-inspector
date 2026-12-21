@@ -1,3 +1,4 @@
+import { useSelectionMotion } from './useSelectionMotion';
 import { Activity } from 'lucide-react';
 import {
   ArrowRight,
@@ -231,9 +232,10 @@ const views = [
 
 // 同一组按钮在常驻布局横排，在悬浮布局沿右侧纵排。
 export function InspectorTabs({ view, onChange, metrics }) {
+  const tabsRef = useSelectionMotion('button[aria-pressed="true"]', view);
   const severity = metrics.errors ? 'error' : metrics.warnings ? 'warning' : '';
   return (
-    <div className="inspection-tabs" role="group" aria-label="检查器视图">
+    <div ref={tabsRef} className="inspection-tabs" role="group" aria-label="检查器视图">
       {views.map(([id, name, Icon]) => (
         <button
           type="button"

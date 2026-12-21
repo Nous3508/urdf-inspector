@@ -264,6 +264,19 @@ try {
     assert(await evaluate("document.querySelector('.inspection-editor-mass input').value === '1.75'"), '布局丢失了已修改的质量');
 
     // 两种布局的滚动容器不同，横向滚动条都应能在源码第一行直接操作。
+    // 两种布局下检查真实的选中标记，系统要求减少动态效果时也要保持可用。
+    const checkMotion = async (preference, label) => {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: preference }] });
+      return evaluate(`(async () => {
+        document.querySelector('.inspection-tabs [title=${label}]').click();
+        await new Promise(requestAnimationFrame);
+        const tab = document.querySelector('.inspection-tabs [aria-pressed=true]');
+        return tab.title === '${label}' && tab.getAnimations({subtree:true}).some(a => a.effect.pseudoElement === '::before');
+      })()`);
+    };
+    assert(await checkMotion('no-preference', '运动'), layout + ' 页签标记没有过渡');
+    assert(!await checkMotion('reduce', '属性'), layout + ' 未响应减少动态效果');
+    await send('Emulation.setEmulatedMedia', { features: [] });
     await evaluate("document.querySelector('.inspection-tabs [title=源码]').click()");
     await waitFor("!!document.querySelector('.inspection-source pre')");
     const scrollsInPlace = await evaluate(`(() => {

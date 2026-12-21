@@ -1,3 +1,4 @@
+import { useSelectionMotion } from './useSelectionMotion';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleDot, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { defaultJointRange, formatJointValue } from '../lib/urdf';
@@ -174,6 +175,7 @@ export function StructureName({ name }) {
 }
 
 export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, onLink, onJoint, onIsolateJoint }) {
+  const listRef = useSelectionMotion('.structure-row.is-selected', selectedJoint ? 'joint:' + selectedJoint : 'link:' + selectedLink);
   const [query, setQuery] = useState('');
   const [folded, setFolded] = useState(() => new Set());
   const [contextMenu, setContextMenu] = useState(null);
@@ -267,7 +269,7 @@ export function SceneTree({ report, selectedLink, selectedJoint, isolatedJoint, 
         <input aria-label="查找 Link 或关节" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查找 Link 或关节" />
       </label>
     </div>
-    <div className="structure-list" aria-label="Link 和关节">
+    <div ref={listRef} className="structure-list" aria-label="Link 和关节">
       {visibleRows.length === 0 && <p className="structure-empty">{filter ? '没有找到匹配的对象' : '当前模型没有对象'}</p>}
       {visibleRows.map(row => {
         const depth = { '--tree-depth': filter ? 0 : Math.min(row.depth, 7) };

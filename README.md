@@ -100,6 +100,8 @@ robot_description/
 4. Valid edits are saved to the current workspace. Invalid inputs show an explanation. Press Esc to discard the value you're typing.
 5. Choose **Export changes** (导出修改), compare edits against the imported file, and choose **Confirm export** (确认导出). The new `*-edited.zip` includes the updated description and original resources. [See the export review](docs/images/v2-export-review.png)
 
+**UI preview branch** — Selection markers slide between tree rows and inspector tabs. Panels and review dialogs use short entrance transitions. Enable reduced motion in your system settings to skip these effects.
+
 ## Motion and engineering checks
 
 - **Motion (运动)** keeps movable joints in URDF order. Selecting a joint or its child link highlights the matching row in blue. Clicking a row or using its slider selects the joint in the tree and highlights its branch in 3D. The panel shows the signed holding torque (N·m) or linear force (N) for gravity alone, assuming a fixed base with Z up. Missing downstream mass makes a reading unavailable. External loads, friction and acceleration are excluded.
