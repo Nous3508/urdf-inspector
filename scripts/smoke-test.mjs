@@ -227,6 +227,15 @@ try {
   await waitFor("document.querySelectorAll('.inspection-motion').length===3");
   await evaluate("document.querySelector('.analysis-row button').click()");
   await waitFor("document.querySelector('.analysis-row button').textContent==='关闭'");
+  // 从左树、右栏滑条和 Link 往返，保持运动页与原始顺序。
+  const activeMotion = "document.querySelector('.analysis-joint[aria-current=true] strong')?.textContent";
+  await evaluate("document.querySelector('.joint-row [title=joint_2]').click()");
+  await waitFor(activeMotion + " === 'joint_2'");
+  assert(await evaluate("[...document.querySelectorAll('.analysis-joint strong')].map(el=>el.textContent).join() === 'joint_1,joint_2,joint_3'"), '选中后关节顺序改变');
+  await evaluate("document.querySelector('.analysis-joint:last-child input[type=range]').focus()");
+  await waitFor("!!document.querySelector('.joint-row.is-selected button[title=joint_3]')");
+  await evaluate("document.querySelector('.structure-object[title=link_1]').click()");
+  await waitFor(activeMotion + " === 'joint_1'");
   assert(await evaluate("document.querySelector('.analysis-joint output').textContent.includes('N·m')"),'静态扭矩缺失');
   await evaluate("document.querySelector('.inspection-tabs [title=属性]').click()");
   await waitFor("document.querySelectorAll('.inspection-editor-mass input').length===1");

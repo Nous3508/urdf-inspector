@@ -1346,7 +1346,10 @@ export default function App() {
       if (window.matchMedia('(max-width: 735px)').matches) rightPanelRef.current?.scrollIntoView({ block: 'start' });
       if (resetScroll) {
         const content = rightPanelRef.current?.querySelector('.inspection-inspector-content');
-        if (content) content.scrollTop = 0;
+        // 外部选择只滚动到对应行。拖动滑条时不移动列表。
+        const row = content?.querySelector('.analysis-joint[aria-current="true"]');
+        if (row) row.scrollIntoView({ block: 'nearest' });
+        else if (content) content.scrollTop = 0;
       }
       const active = document.activeElement;
       // 若等待一帧期间用户已打开菜单或转向其他控件，不再抢焦点。
@@ -1371,22 +1374,29 @@ export default function App() {
       return;
     }
     if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
-    setInspectorView('properties');
+    if (inspectorView !== 'motion') setInspectorView('properties');
     setSidebarTab('links');
     setExpandedLink(name);
     if (isolatedJoint && name !== isolatedJoint.parent && name !== isolatedJoint.child) setIsolatedJointName('');
     setSelectedJoint(report?.joints.find(joint => joint.child === name)?.name || '');
-    if (focusHeading) revealInspector(true);
+    if (inspectorView === 'motion') revealInspector(false, true);
+    else if (focusHeading) revealInspector(true);
   }
 
-  function selectJoint(name, focusHeading = false) {
-    if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
-    setInspectorView('properties');
+  // 试动控件与结构树共用关节选择状态，不触发切页、折叠或焦点跳转。
+  function activateJoint(name) {
     setSidebarTab('joints');
     setSelectedJoint(name);
     setExpandedLink('');
     if (isolatedJointName !== name) setIsolatedJointName('');
-    if (focusHeading) revealInspector(true);
+  }
+
+  function selectJoint(name, focusHeading = false) {
+    if (window.matchMedia('(max-width: 1040px)').matches) setTreeCollapsed(true);
+    if (inspectorView !== 'motion') setInspectorView('properties');
+    activateJoint(name);
+    if (inspectorView === 'motion') revealInspector(false, true);
+    else if (focusHeading) revealInspector(true);
   }
 
   function toggleJointIsolation(name) {
@@ -1531,7 +1541,7 @@ export default function App() {
           {previewModel ? <PreviewPanel model={previewModel} onReset={() => setResetSignal(value => value + 1)} onChoose={() => inputRef.current?.click()} onClose={closePreview} /> : <>
             <InspectorTabs view={inspectorView} onChange={setInspectorView} metrics={metrics} />
             {inspectorView !== 'assistant' && <div className="inspection-inspector-content" key={inspectorView}>
-              {inspectorView === 'motion' && <Motion key={workspace.id} report={report} values={jointValues} change={setJointValue} selected={selectedJoint} setCloud={setCloud}/>}
+              {inspectorView === 'motion' && <Motion key={workspace.id} report={report} values={jointValues} change={setJointValue} selected={selectedJoint} onSelect={activateJoint} setCloud={setCloud}/>}
               {inspectorView === 'diagnostics' && <Symmetry report={report} selectJoint={selectJoint} selectLink={selectLink}/>}
               {inspectorView === 'diagnostics' && <DiagnosticPanel report={report} meshStatus={meshStatus} onRun={rerunDiagnostics} resolveTarget={resolveIssueTarget} onLocate={locateIssue} />}
               {inspectorView === 'source' && <div className="inspection-source"><div className="inspection-section-head"><h2>URDF 源码</h2><button type="button" className="inspection-text-button" onClick={async () => {

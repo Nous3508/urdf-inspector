@@ -57,6 +57,22 @@
   padding: 12px 0 4px;
   border-top: 1px solid var(--wb-rule);
 }
+/* 用内侧蓝线和浅底标出当前关节，不改变滑块宽度或行高。 */
+.analysis-joint {
+  margin-inline: -9px;
+  padding-inline: 9px;
+  cursor: pointer;
+}
+.analysis-joint[aria-current='true'] {
+  --wb-accent: var(--wb-joint-accent);
+  background: color-mix(in srgb, var(--wb-joint-accent) 11%, transparent);
+  box-shadow: inset 3px 0 var(--wb-joint-accent);
+  border-radius: 8px;
+  border-color: transparent;
+}
+.analysis-joint[aria-current='true'] strong {
+  color: var(--wb-joint-accent);
+}
 .analysis-joint .inspection-motion {
   border: 0;
   padding: 6px 0;

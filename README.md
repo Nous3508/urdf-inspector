@@ -102,7 +102,7 @@ robot_description/
 
 ## Motion and engineering checks
 
-- **Motion (运动)** shows the signed holding torque (N·m) or linear force (N) for gravity alone, assuming a fixed base with Z up. Missing downstream mass makes a reading unavailable. External loads, friction and acceleration are excluded.
+- **Motion (运动)** keeps movable joints in URDF order. Selecting a joint or its child link highlights the matching row in blue. Clicking a row or using its slider selects the joint in the tree and highlights its branch in 3D. The panel shows the signed holding torque (N·m) or linear force (N) for gravity alone, assuming a fixed base with Z up. Missing downstream mass makes a reading unavailable. External loads, friction and acceleration are excluded.
 - **Workspace** samples 6,000 positions of the selected end link origin within joint limits. Continuous joints use a full turn. This point cloud ignores collisions and tool orientation. Mimic and multi-DOF chains are unsupported.
 - **Diagnostics** pairs L/R and left/right names. Choose the mirror plane for local position, center of mass, inertia and joint axis comparisons. Review differences against the assembly, especially when local frames differ.
 - **Link properties** can estimate the center of mass and tensor from the current mass and uniform-density visual solids (closed STL, boxes, cylinders and spheres). Overlapping volumes count twice. Review before writing in link axes.

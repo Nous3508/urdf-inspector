@@ -15,7 +15,7 @@ function attempt(fn) {
   }
 }
 
-export function Motion({ report, values, change, selected, setCloud }) {
+export function Motion({ report, values, change, selected, onSelect, setCloud }) {
   const tips = report.links.filter((l) => !report.joints.some((j) => j.parent === l.name));
   const [tip, setTip] = useState(tips[0]?.name);
   const [show, toggle] = useState(false);
@@ -26,9 +26,8 @@ export function Motion({ report, values, change, selected, setCloud }) {
     return () => setCloud(null);
   }, [cloud, setCloud]);
   const loads = attempt(() => gravity(report, values));
-  const joints = report.joints
-    .filter(movable)
-    .sort((a, b) => Number(b.name === selected) - Number(a.name === selected));
+  // 保留 URDF 定义顺序，选中时只改变当前行样式。
+  const joints = report.joints.filter(movable);
   return (
     <div className="analysis-pane">
       <h3>末端工作空间</h3>
@@ -51,7 +50,13 @@ export function Motion({ report, values, change, selected, setCloud }) {
         const linear = j.type === 'prismatic';
         const coupled = j.raw.querySelector('mimic');
         return (
-          <section key={j.name} className="analysis-joint">
+          <section
+            key={j.name}
+            className="analysis-joint"
+            aria-current={selected === j.name ? 'true' : undefined}
+            onFocus={() => onSelect(j.name)}
+            onClick={() => onSelect(j.name)}
+          >
             <div className="analysis-row">
               <strong>{j.name}</strong>
               <output>
@@ -62,7 +67,11 @@ export function Motion({ report, values, change, selected, setCloud }) {
             {coupled ? (
               <p>随动关节</p>
             ) : (
-              <JointMotion joint={j} value={values[j.name] ?? 0} onChange={(v) => change(j.name, v)} />
+              <JointMotion joint={j} value={values[j.name] ?? 0} onChange={(v) => {
+                // 部分浏览器拖动滑块时不会触发焦点事件。
+                if (selected !== j.name) onSelect(j.name);
+                change(j.name, v);
+              }} />
             )}
           </section>
         );
