@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Box, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Download, ExternalLink, Eye, EyeOff, FolderOpen, Grid3X3, ImagePlus, Info, Layers3, Maximize2, Minimize2, Moon, PanelLeft, RefreshCw, RotateCcw, Scale, Send, Settings2, Sparkles, Sun, Tags, Upload, Users, Wifi, WifiOff, X } from 'lucide-react';
-import { DiagnosticPanel, JointMotion, PaneDivider, SceneTree } from './components/InspectionPanels';
+import { Motion, Symmetry, Recalculate } from "./components/Analysis";
+import { DiagnosticPanel, PaneDivider, SceneTree } from './components/InspectionPanels';
 import { LinkEditForm, JointEditForm } from './components/PropertyEditors';
 import { LayoutChoices, BrandMark, Welcome, ModelTitle, ModelStats, RenderModes, InspectorTabs, SelectionHeading, DiagnosticStatus } from './components/WorkbenchControls';
 import RobotViewport from './components/RobotViewport';
@@ -831,6 +832,9 @@ export default function App() {
   const [rememberApiKey, setRememberApiKey] = useState(() => Boolean(readStored('urdf-inspector-deepseek-key', '')));
   // 手动编辑和助手批量修改共用同一偏好，换模型时保留。旧版默认按比例缩放。
   const [scaleInertia, setScaleInertia] = useState(() => readStored('urdf-inspector-scale-inertia', 'true') !== 'false');
+  // 以一次 XML 提交为单位保存历史，试动、选择和相机操作不入栈。
+  const historyRef = useRef({past:[],future:[],saved:''});
+  const [cloud,setCloud] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [exportReviewOpen, setExportReviewOpen] = useState(false);
   const importRequestRef = useRef(0);
@@ -1003,6 +1007,7 @@ export default function App() {
     setIsolatedJointName('');
     setPreviewModel(null);
     setFolderHint(metadata.showMissing ? new Set(parsed.unresolvedMeshes.map(mesh => mesh.reference)).size : 0);
+    historyRef.current={past:[],future:[],saved:text};
     setDescription({ urdfText: text, viewportUrdf: text });
     setExportReviewOpen(false);
     setUrdfPath(path);
@@ -1114,6 +1119,7 @@ export default function App() {
       setUrdfPath('');
       setStaticReport(null);
       setWorkspace(null);
+      historyRef.current={past:[],future:[],saved:""};
       setAssetUrls(new Map());
       setMeshIssues([]);
       setMeshStatus(null);
@@ -1184,9 +1190,46 @@ export default function App() {
   }, []);
 
   // 校验和 XML 序列化成功后，才一起更新诊断、视口和导出数据。
+  const snapshot = () => ({xml:urdfText, flips:new Map(flipRestoreRef.current)});
+  function travel(back) {
+    const h=historyRef.current;
+    const item=(back?h.past:h.future).pop();
+    if(!item) return;
+    (back?h.future:h.past).push(snapshot());
+    flipRestoreRef.current=item.flips;
+    const restored=parseUrdf(item.xml,assetIndex,urdfPath);
+    editRevisionRef.current++;
+    setDescription({urdfText:item.xml,viewportUrdf:item.xml});
+    setStaticReport(restored);
+    setJointValues(Object.fromEntries(restored.joints.map(j=>{
+      const [min,max]=defaultJointRange(j);
+      return [j.name,j.type==='fixed'?0:Math.min(max,Math.max(min,jointValues[j.name]??0))];
+    })));
+    unsavedRef.current=item.xml!==h.saved;
+    setDirty(unsavedRef.current);
+    setNotice(back?'已撤销':'已重做');
+  }
+  // 保留输入框内的原生撤销和弹窗的键盘交互。
+  useEffect(()=>{
+    function keys(e){
+      if(!workspace||showSettings||exportReviewOpen||document.querySelector('[role=dialog],dialog[open]')||
+        e.target.closest?.('input,textarea,select,[contenteditable]')||!(e.ctrlKey||e.metaKey)) return;
+      const key=e.key.toLowerCase();
+      if(key!=='z'&&key!=='y') return;
+      e.preventDefault();
+      travel(key==='z'&&!e.shiftKey);
+    }
+    window.addEventListener('keydown',keys);
+    return ()=>window.removeEventListener('keydown',keys);
+  });
+
   const applyEditedXml = useCallback((nextXml, { message, affectsViewport = true } = {}) => {
     if (nextXml === urdfText) return null;
     const nextReport = parseUrdf(nextXml, assetIndex, urdfPath);
+    const h=historyRef.current;
+    h.past.push(snapshot());
+    if(h.past.length>50) h.past.shift();
+    h.future=[];
     editRevisionRef.current += 1;
     unsavedRef.current = true;
     setDescription(previous => ({ urdfText: nextXml, viewportUrdf: affectsViewport ? nextXml : previous.viewportUrdf }));
@@ -1284,7 +1327,7 @@ export default function App() {
     anchor.download = `${workspace.fileName.replace(/\.zip$/i, '')}-edited.zip`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    if (!window.chrome?.webview) setDirty(false);
+    if (!window.chrome?.webview) {historyRef.current.saved=urdfText;setDirty(false);}
     setNotice('已发起修改包下载');
   };
 
@@ -1295,7 +1338,7 @@ export default function App() {
   const allLinkFramesVisible = report?.links.length
     ? report.links.every(link => isLinkFrameVisible(link.name, linkFrameVisibility, showLinkFrames))
     : showLinkFrames;
-  const inspectorView = showDiagnostics ? 'diagnostics' : secondaryPanel === 'ai' ? 'assistant' : sidebarTab === 'raw' ? 'source' : 'properties';
+  const inspectorView = showDiagnostics ? 'diagnostics' : secondaryPanel === 'motion' ? 'motion' : secondaryPanel === 'ai' ? 'assistant' : sidebarTab === 'raw' ? 'source' : 'properties';
 
   function revealInspector(focusHeading = false, resetScroll = focusHeading) {
     const previousFocus = document.activeElement;
@@ -1314,7 +1357,7 @@ export default function App() {
 
   function setInspectorView(view, reveal = false) {
     setShowDiagnostics(view === 'diagnostics');
-    setSecondaryPanel(view === 'assistant' ? 'ai' : 'diagnostics');
+    setSecondaryPanel(view === 'assistant' ? 'ai' : view);
     if (view === 'source') setSidebarTab('raw');
     if (view === 'properties' && sidebarTab === 'raw') setSidebarTab(expandedLink ? 'links' : 'joints');
     if (reveal || view !== inspectorView) revealInspector(false, view !== inspectorView);
@@ -1414,6 +1457,10 @@ export default function App() {
           </div>
           {currentName && <ModelTitle name={currentName} file={sceneFile} path={urdfPath}
             paths={previewModel ? null : workspace?.urdfPaths} onChoose={selectUrdf} />}
+          {workspace && !previewModel && <div className="edit-history">
+            <button title="撤销 (Ctrl+Z)" disabled={!historyRef.current.past.length} onClick={()=>travel(true)}>↶</button>
+            <button title="重做 (Ctrl+Y)" disabled={!historyRef.current.future.length} onClick={()=>travel(false)}>↷</button>
+          </div>}
           {dirty && <button type="button" className="inspection-button inspection-primary header-export" title="导出修改后的 URDF 压缩包" onClick={() => setExportReviewOpen(true)}><Download size={16} /><span>导出修改</span></button>}
           <div className="inspection-utilities">
             <button type="button" className="inspection-icon theme-button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? '切换浅色主题' : '切换深色主题'} aria-label={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
@@ -1443,7 +1490,7 @@ export default function App() {
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false); }}
             onDrop={handleModelDrop}>
             {/* 启动版样例共用渲染器，模型状态和选择事件只交给已打开的文件。 */}
-            <RobotViewport urdfText={showWelcome ? DEMO_URDF : viewportUrdf} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
+            <RobotViewport cloud={inspectorView==="motion" && !previewModel ? cloud : null} urdfText={showWelcome ? DEMO_URDF : viewportUrdf} previewObject={previewModel?.object} urdfPath={urdfPath} assetPaths={assetPaths} assetIndex={assetIndex} assetUrls={assetUrls}
               jointValues={showWelcome ? START_POSE : jointValues} renderMode={showWelcome ? 'solid' : renderMode}
               showcase={showWelcome} showLabels={showLabels && !showWelcome && !previewModel} showGrid={!showWelcome && showGrid} showAxes={!showWelcome && showAxes} resetSignal={resetSignal} fitSignal={fitSignal}
               onError={showWelcome ? undefined : handleViewportError} expectedMeshCount={expectedMeshCount}
@@ -1484,6 +1531,8 @@ export default function App() {
           {previewModel ? <PreviewPanel model={previewModel} onReset={() => setResetSignal(value => value + 1)} onChoose={() => inputRef.current?.click()} onClose={closePreview} /> : <>
             <InspectorTabs view={inspectorView} onChange={setInspectorView} metrics={metrics} />
             {inspectorView !== 'assistant' && <div className="inspection-inspector-content" key={inspectorView}>
+              {inspectorView === 'motion' && <Motion key={workspace.id} report={report} values={jointValues} change={setJointValue} selected={selectedJoint} setCloud={setCloud}/>}
+              {inspectorView === 'diagnostics' && <Symmetry report={report} selectJoint={selectJoint} selectLink={selectLink}/>}
               {inspectorView === 'diagnostics' && <DiagnosticPanel report={report} meshStatus={meshStatus} onRun={rerunDiagnostics} resolveTarget={resolveIssueTarget} onLocate={locateIssue} />}
               {inspectorView === 'source' && <div className="inspection-source"><div className="inspection-section-head"><h2>URDF 源码</h2><button type="button" className="inspection-text-button" onClick={async () => {
                 try { await navigator.clipboard.writeText(urdfText); setNotice('已复制 URDF 源码'); }
@@ -1509,6 +1558,7 @@ export default function App() {
                     onFlip={() => flipLink(selectedRecord, incomingJoint)}
                     onSaveError={setNotice}
                   />
+                  <Recalculate key={'inertia:'+workspace.id+':'+selectedRecord.name} xml={urdfText} link={selectedRecord} index={assetIndex} path={urdfPath} urls={assetUrls} apply={applyEditedXml}/>
                   <dl className="inspection-field-grid">
                     <div><dt>可视几何</dt><dd className={selectedRecord.visual ? 'inspection-geometry-ready' : undefined}>{selectedRecord.visual ? <><CheckCircle2 size={12} />已配置</> : '缺失'}</dd></div>
                     <div><dt>碰撞几何</dt><dd className={selectedRecord.collision ? 'inspection-geometry-ready' : undefined}>{selectedRecord.collision ? <><CheckCircle2 size={12} />已配置</> : '缺失'}</dd></div>
@@ -1518,7 +1568,7 @@ export default function App() {
                   <SelectionHeading joint={currentJoint} onLink={selectLink} headingRef={inspectorHeadingRef}
                     onIsolate={toggleJointIsolation} isolated={isolatedJoint?.name === currentJoint.name}
                     links={report.links} canIsolate={!report.issues.some(issue => issue.code === 'JOINT_CYCLE')} />
-                  <JointMotion key={currentJoint.name} joint={currentJoint} value={jointValues[currentJoint.name] ?? 0} onChange={value => setJointValue(currentJoint.name, value)} />
+                  {currentJoint.type!=='fixed' && <button className="inspection-text-button" onClick={()=>setInspectorView('motion')}>前往运动页试动 →</button>}
                   <JointEditForm
                     key={workspace.id + ':' + currentJoint.name}
                     joint={currentJoint}

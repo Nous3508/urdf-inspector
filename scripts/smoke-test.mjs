@@ -218,6 +218,26 @@ try {
   assert(!await evaluate("!!document.querySelector('.header-export')"), '数字编辑中途不应保存');
   await pressEnter();
   await waitFor("!!document.querySelector('.header-export')");
+  // 撤销回导入状态后恢复修改。运动页试动不得更改 XML。
+  await evaluate("document.querySelector('.edit-history button').click()");
+  await waitFor("!document.querySelector('.header-export')");
+  await evaluate("document.querySelector('.edit-history button:last-child').click()");
+  await waitFor("!!document.querySelector('.header-export')");
+  await evaluate("document.querySelector('.inspection-tabs [title=运动]').click()");
+  await waitFor("document.querySelectorAll('.inspection-motion').length===3");
+  await evaluate("document.querySelector('.analysis-row button').click()");
+  await waitFor("document.querySelector('.analysis-row button').textContent==='关闭'");
+  assert(await evaluate("document.querySelector('.analysis-joint output').textContent.includes('N·m')"),'静态扭矩缺失');
+  await evaluate("document.querySelector('.inspection-tabs [title=属性]').click()");
+  await waitFor("document.querySelectorAll('.inspection-editor-mass input').length===1");
+  console.log('PASS 撤销、重做和运动页');
+  // 用内置组合几何覆盖重算、写入和撤销。
+  await evaluate("document.querySelector('.analysis-pane button').click()");
+  await waitFor("document.querySelectorAll('.analysis-pane output').length===6");
+  await evaluate("document.querySelector('.analysis-pane button:last-child').click()");
+  await waitFor("!document.querySelector('.analysis-pane output')");
+  await evaluate("document.querySelector('.edit-history button').click()");
+  await waitFor("!document.querySelector('.edit-history button:last-child').disabled");
   // 用真实设置入口切换布局，确认已修改模型、局部开关和同一块 WebGL 画布得以保留。
   await evaluate("window.originalCanvas = document.querySelector('.viewport-canvas')");
   for (const layout of ['immersive', 'precision']) {
@@ -276,7 +296,7 @@ try {
     }
     window.pendingInspectorFrames = pending;
   })()`);
-  await waitFor("!!document.querySelector('.inspection-motion') && !!document.querySelector('.inspection-editor select')");
+  await waitFor("!!document.querySelector('.inspection-editor select')");
   await waitFor("document.querySelector('.inspection-object h2')?.innerText === 'joint_1'");
   // 超出原上限的下限单独提交应报错，同组补齐上限后则可以原子保存。
   await inputNumber('.inspection-editor-pair input[title="-3.14"]', '4');

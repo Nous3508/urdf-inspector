@@ -1,3 +1,4 @@
+import { Activity } from 'lucide-react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -222,6 +223,7 @@ export function DiagnosticStatus({ metrics, pending, active, onOpen }) {
 
 const views = [
   ['properties', '属性', SlidersHorizontal],
+  ['motion', '运动', Activity],
   ['diagnostics', '诊断', TriangleAlert],
   ['source', '源码', FileCode2],
   ['assistant', '助手', MessageSquare],

@@ -337,7 +337,8 @@ export function JointMotion({ joint, value, onChange }) {
   if (!['continuous', 'revolute', 'prismatic'].includes(joint.type)) return null;
   return <section className="inspection-motion">
     <div className="inspection-section-head">
-      <h3>运动预览</h3>
+      {/* 每个滑条显示其物理量，关节名和负载由运动页提供。 */}
+      <h3>{caption}</h3>
       {/* 将当前值和回零排在一起。较窄的属性栏允许工具随标题换行。 */}
       <div className="inspection-motion-input">
         <label>

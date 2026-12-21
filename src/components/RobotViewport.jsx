@@ -201,6 +201,7 @@ function disposeObject(root) {
 
 export default function RobotViewport({
   urdfText,
+  cloud,
   previewObject = null,
   urdfPath,
   assetPaths,
@@ -872,6 +873,25 @@ export default function RobotViewport({
     });
     scheduleRenderRef.current?.();
   }, [jointValues]);
+
+  // 点云与机器人共用基座坐标，不参与拾取、网格计数或高亮。
+  useEffect(()=>{
+    const robot=robotRef.current;
+    if(!robot || !cloud) return;
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(cloud,3));
+    const material=new THREE.PointsMaterial({color:0x2386ec,size:3,sizeAttenuation:false,transparent:true,opacity:.48,depthWrite:false});
+    const dots=new THREE.Points(geometry,material);
+    dots.raycast=()=>{};
+    robot.add(dots);
+    scheduleRenderRef.current?.();
+    return ()=>{
+      dots.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+      scheduleRenderRef.current?.();
+    };
+  },[cloud,robotReady]);
 
   useEffect(() => {
     if (previewRef.current) applyRenderMode(previewRef.current, renderMode, edgeQueue);

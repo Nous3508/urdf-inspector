@@ -32,7 +32,7 @@ Parsing, 3D rendering, diagnostics, and manual edits run locally. You can use th
 ## Key features
 
 - **Find model errors.** Check the link tree, joint definitions, mass, inertia, geometry, and mesh references. Filter by severity and jump from a diagnostic to the affected link or joint when available.
-- **Preview joint motion.** Search links and joints in one collapsible tree. Select a joint to highlight its downstream branch in blue, then move the slider. Previewing a pose leaves the URDF unchanged.
+- **Preview joint motion.** Search links and joints in one collapsible tree. Select a joint to highlight its downstream branch in blue, then open Motion (运动) and move the slider. Previewing a pose leaves the URDF unchanged.
 - **Inspect an assembly.** Isolate the links on either side of a joint, show coordinate frames, and use the view cube to switch between front, side, and isometric views.
 - **Edit and export.** Change mass, joint type, axis, origin, limits, `effort`, and `velocity`. [Review the changes](docs/images/v2-export-review.png) and export a new ZIP with the original meshes, launch files, and `package.xml`.
 - **Review batch edits with AI (optional).** Give DeepSeek a written request or a screenshot of a parameter table. [Check the proposed changes](docs/images/v2-plan.png), including names, units, and values, before applying them.
@@ -63,7 +63,7 @@ The desktop app requires Windows 10 or 11 (x64), .NET Framework 4.8, and the Web
 The interface is in Chinese. The steps below include the labels you'll see in the app.
 
 1. Choose **Try the three-axis arm** (试用三轴机械臂) or **Open file** (打开文件) to load your own ZIP or URDF. You can also drag to rotate the arm and scroll to zoom on the [start screen](docs/images/v2-start.png).
-2. Select a movable joint in the tree. Drag the **Motion preview** (运动预览) slider and watch the blue branch move. Choose **Zero** (回零) to return to the zero position.
+2. Select a movable joint in the tree. Open **Motion** (运动) and drag the joint slider and watch the blue branch move. Choose **Zero** (回零) to return to the zero position.
 3. Open **Diagnostics** (诊断) to review errors and warnings. Select an entry with a known location to inspect the related link or joint.
 4. Select a link, edit **Mass** (质量), and press Enter. Choose **Export changes** (导出修改) to review the mass and inertia differences, then confirm to save a new ZIP.
 
@@ -92,13 +92,21 @@ robot_description/
    | Task | How it works |
    | --- | --- |
    | Inspect a link | The selected link turns teal. Review mass, center of mass, inertia tensor, and geometry. Toggle the coordinate frame for this link independently. |
-   | Preview motion | Select a joint or follow the parent joint link in Properties. The tree row and downstream branch turn blue. Use the slider or enter a value. Rotary joints show angles, prismatic joints show displacement, and fixed joints have no slider. Preview poses and frame visibility affect only the display. |
+   | Preview motion | Select a joint or follow the parent joint link in Properties. The tree row and downstream branch turn blue. Open Motion and use the slider or enter a value. Rotary joints show angles, prismatic joints show displacement, and fixed joints have no slider. Preview poses and frame visibility affect only the display. |
    | Edit a link | Enter a mass and press Enter or click away. The pose button flips the link 180° around its local X axis via its parent joint, moving its descendants too. Click again to restore the original pose. |
    | Edit a joint | Choose a type or edit the joint parameters. For grouped values such as axis, position, or limits, press Enter or leave the group to save. |
    | Read or copy XML | Open **Source** (源码). The horizontal scrollbar stays at the bottom of the code panel as you scroll vertically. **Copy** (复制) copies the entire XML document. |
 
 4. Valid edits are saved to the current workspace. Invalid inputs show an explanation. Press Esc to discard the value you're typing.
 5. Choose **Export changes** (导出修改), compare edits against the imported file, and choose **Confirm export** (确认导出). The new `*-edited.zip` includes the updated description and original resources. [See the export review](docs/images/v2-export-review.png)
+
+## Motion and engineering checks
+
+- **Motion (运动)** shows the signed holding torque (N·m) or linear force (N) for gravity alone, assuming a fixed base with Z up. Missing downstream mass makes a reading unavailable. External loads, friction and acceleration are excluded.
+- **Workspace** samples 6,000 positions of the selected end link origin within joint limits. Continuous joints use a full turn. This point cloud ignores collisions and tool orientation. Mimic and multi-DOF chains are unsupported.
+- **Diagnostics** pairs L/R and left/right names. Choose the mirror plane for local position, center of mass, inertia and joint axis comparisons. Review differences against the assembly, especially when local frames differ.
+- **Link properties** can estimate the center of mass and tensor from the current mass and uniform-density visual solids (closed STL, boxes, cylinders and spheres). Overlapping volumes count twice. Review before writing in link axes.
+- **Undo / redo** supports 50 edits per model with Ctrl+Z and Ctrl+Y. Each assistant batch is one edit. Preview motion is excluded.
 
 ## Diagnostics
 

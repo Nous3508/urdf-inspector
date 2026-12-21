@@ -34,12 +34,6 @@ export function parseStl(bytes) {
   return parseAsciiStl(bytes);
 }
 
-function edgeKey(a, b) {
-  const first = `${a[0].toFixed(4)},${a[1].toFixed(4)},${a[2].toFixed(4)}`;
-  const second = `${b[0].toFixed(4)},${b[1].toFixed(4)},${b[2].toFixed(4)}`;
-  return first < second ? `${first}|${second}` : `${second}|${first}`;
-}
-
 export function isWatertight(vertices) {
   if (!vertices || vertices.length < 36 || vertices.length % 9 !== 0) return false;
   const edges = new Map();
@@ -50,13 +44,17 @@ export function isWatertight(vertices) {
     const c = [vertices[i + 6], vertices[i + 7], vertices[i + 8]];
     if (!checkPoint(...a) || !checkPoint(...b) || !checkPoint(...c)) return false;
     for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-      const key = edgeKey(p, q);
-      const count = (edges.get(key) || 0) + 1;
-      if (count > 2) return false;
-      edges.set(key, count);
+      // 每条边必须恰好出现两次且方向相反。避免按毫米舍入合并精细网格上的不同顶点。
+      const u=p.join(','), v=q.join(',');
+      if(u===v) return false;
+      const dir=u<v?1:-1;
+      const key=u<v?u+'|'+v:v+'|'+u;
+      const previous=edges.get(key);
+      if(previous!==undefined && previous!==-dir) return false;
+      edges.set(key,previous===undefined?dir:0);
     }
   }
-  for (const count of edges.values()) if (count !== 2) return false;
+  for(const balance of edges.values()) if(balance!==0) return false;
   return true;
 }
 

@@ -133,6 +133,7 @@ export function parseUrdf(xmlText, assetPaths = [], urdfPath = '') {
       mass,
       massText: massElement?.getAttribute('value') ?? null,
       inertial: Boolean(inertial),
+      inertialRpy: parseVector(originElement?.getAttribute("rpy")),
       inertialOrigin: parseVector(originElement?.getAttribute('xyz')),
       inertia,
       visual: Boolean(visual),
@@ -398,7 +399,7 @@ export function updateUrdfLinkMass(xmlText, linkName, mass, scaleInertia = true)
   return new XMLSerializer().serializeToString(document);
 }
 
-export function updateUrdfLinkInertia(xmlText, linkName, { mass, com, inertia }) {
+export function updateUrdfLinkInertia(xmlText, linkName, { mass, com, inertia, align = false }) {
   const document = new DOMParser().parseFromString(xmlText, 'application/xml');
   const link = [...document.querySelectorAll('link')].find(node => node.getAttribute('name') === linkName);
   if (!link) throw new Error(`找不到 link：${linkName}`);
@@ -414,6 +415,8 @@ export function updateUrdfLinkInertia(xmlText, linkName, { mass, com, inertia })
   };
   if (Array.isArray(com) && com.length === 3) {
     const origin = ensureChild(inertial, 'origin');
+    // 重算结果沿 Link 轴表达，旧惯性系旋转不可再次叠加。
+    if (align) origin.setAttribute('rpy','0 0 0');
     origin.setAttribute('xyz', com.map(formatValue).join(' '));
   }
   if (Array.isArray(inertia) && inertia.length === 6) {

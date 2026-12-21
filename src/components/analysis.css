@@ -1,0 +1,77 @@
+/* 分析区沿用工作台主题，数值与轴标签分列，长名称可换行。 */
+.analysis-pane {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--wb-rule);
+  font-size: 13px;
+}
+.inspection-shell .analysis-pane h3 {
+  font-size: 14px;
+  margin: 8px 0;
+}
+.inspection-shell .analysis-pane p {
+  font-size: 12px;
+  color: var(--wb-muted);
+  line-height: 1.6;
+  margin: 7px 0 12px;
+}
+.analysis-row,
+.edit-history {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.analysis-row {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.analysis-row output {
+  color: var(--wb-joint-accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.analysis-pane button,
+.analysis-pane select,
+.edit-history button {
+  background: var(--wb-raised);
+  color: var(--wb-ink);
+  border: 1px solid var(--wb-rule);
+  padding: 6px 9px;
+  border-radius: 8px;
+}
+.analysis-pane button:hover,
+.analysis-pane button[aria-pressed='true'],
+.edit-history button:hover {
+  color: var(--wb-accent);
+  background: var(--wb-select);
+}
+.analysis-pane select {
+  min-width: 0;
+  max-width: 64%;
+}
+.analysis-pair button {
+  margin-right: 5px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.analysis-joint {
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--wb-rule);
+}
+.analysis-joint .inspection-motion {
+  border: 0;
+  padding: 6px 0;
+}
+.edit-history button {
+  font-size: 20px;
+  padding: 1px 6px;
+}
+.edit-history button:disabled {
+  opacity: 0.4;
+}
+/* 横排五个入口在窄检查器里只显示文字，沉浸布局保持竖排。 */
+.inspection-shell:not([data-layout='immersive']) .inspection-tabs {
+  padding: 0 10px;
+}
+.inspection-shell:not([data-layout='immersive']) .inspection-tabs button svg {
+  display: none;
+}

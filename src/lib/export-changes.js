@@ -31,6 +31,9 @@ export function buildExportChanges(original, current) {
     if (!previous) continue;
     const fields = [
       field('质量', previous.massText, link.massText, 'kg'),
+      // 重算惯量时质心与惯性系也可能变化。
+      field('质心 XYZ', previous.inertialOrigin?.join(' '), link.inertialOrigin?.join(' '), 'm'),
+      field('惯性系 RPY', previous.inertialRpy?.join(' '), link.inertialRpy?.join(' '), 'rad'),
       ...INERTIA_COMPONENTS.map(key => field(key, previous.inertia?.[key], link.inertia?.[key], 'kg·m²')),
     ].filter(Boolean);
     if (fields.length) changes.push({ kind: 'Link', name: link.name, fields });
