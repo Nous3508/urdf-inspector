@@ -15,7 +15,7 @@
 
 **URDF Inspector is an offline tool for mechanical designers and robotics developers who work with URDF models.** After exporting a robot from SolidWorks or another CAD system, you can track down missing parts, check joints that move in the wrong direction, and review mass and inertia values before exporting a corrected package.
 
-**0.3.0 Preview 2** · [Download for Windows](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF-Inspector-WebView2-0.3.0-preview.2.zip) · [Download the offline HTML file](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF_Inspector-0.3.0-preview.2.html) · [All releases](https://github.com/Nous3508/urdf-inspector/releases)
+**0.3.0 Preview 3** · [Download for Windows](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF-Inspector-WebView2-0.3.0-preview.3.zip) · [Download the offline HTML file](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF_Inspector-0.3.0-preview.3.html) · [All releases](https://github.com/Nous3508/urdf-inspector/releases)
 
 ## Who uses URDF Inspector?
 
@@ -46,15 +46,15 @@ The assistant and edit plan screenshots use the built-in demo model and simulate
 
 ## Download and open
 
-[**0.3.0 Preview 2 release notes**](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.2) · [Changelog](CHANGELOG.md) · [Release history](https://github.com/Nous3508/urdf-inspector/releases)
+[**0.3.0 Preview 3 release notes**](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.3) · [Changelog](CHANGELOG.md) · [Release history](https://github.com/Nous3508/urdf-inspector/releases)
 
 | Edition | Download | How to open |
 | --- | --- | --- |
-| Preview 2 for Windows | [Portable ZIP](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF-Inspector-WebView2-0.3.0-preview.2.zip) | Extract the entire archive and run `URDF Inspector.exe`. |
-| Preview 2 for browsers | [Offline HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF_Inspector-0.3.0-preview.2.html) | Open the downloaded file in a desktop browser. |
+| Preview 3 for Windows | [Portable ZIP](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF-Inspector-WebView2-0.3.0-preview.3.zip) | Extract the entire archive and run `URDF Inspector.exe`. |
+| Preview 3 for browsers | [Offline HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF_Inspector-0.3.0-preview.3.html) | Open the downloaded file in a desktop browser. |
 | Stable | [Latest stable release](https://github.com/Nous3508/urdf-inspector/releases/latest) | Download and extract the portable package, then run the app. |
 
-[SHA-256 checksums for Preview 2](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/SHA256SUMS.txt) · Keep a copy of the original model package when trying a preview build.
+[SHA-256 checksums for Preview 3](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/SHA256SUMS.txt) · Keep a copy of the original model package when trying a preview build.
 
 The desktop app requires Windows 10 or 11 (x64), .NET Framework 4.8, and the WebView2 Runtime. The portable package is unsigned, so Windows may display a warning on first launch. Both editions need WebGL for 3D rendering.
 
@@ -222,7 +222,7 @@ Vite 8 requires Node.js `^20.19.0` or `>=22.12.0`.
 npm run build
 ```
 
-Cloning the repository checks out `main` by default. To reproduce Preview 2, check out the `v0.3.0-preview.2` tag before installing dependencies. The build runs `scripts/inline-build.mjs` to generate `dist/index.html` and `dist/URDF_Inspector.html`.
+Cloning the repository checks out `main` by default. To reproduce Preview 3, check out the `v0.3.0-preview.3` tag before installing dependencies. The build runs `scripts/inline-build.mjs` to generate `dist/index.html` and `dist/URDF_Inspector.html`.
 
 ### Windows desktop app (WebView2)
 

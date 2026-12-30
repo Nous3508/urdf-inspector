@@ -15,7 +15,7 @@
 
 **URDF Inspector 是面向机械设计和机器人开发人员的离线 URDF 检查工具。** 从 SolidWorks 等 CAD 软件导出模型后，可以用它排查零件缺失、关节转向异常或质量与惯量不合理等问题，核对修改后导出新的模型包。
 
-**0.3.0 Preview 2**　[下载 Windows 便携版](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF-Inspector-WebView2-0.3.0-preview.2.zip) · [下载离线 HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF_Inspector-0.3.0-preview.2.html) · [查看所有版本](https://github.com/Nous3508/urdf-inspector/releases)
+**0.3.0 Preview 3**　[下载 Windows 便携版](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF-Inspector-WebView2-0.3.0-preview.3.zip) · [下载离线 HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF_Inspector-0.3.0-preview.3.html) · [查看所有版本](https://github.com/Nous3508/urdf-inspector/releases)
 
 ## 适用人群与常见问题
 
@@ -46,15 +46,15 @@
 
 ## 下载与打开
 
-[**0.3.0 Preview 2 发布说明**](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.2) · [更新记录](CHANGELOG.md) · [历史版本](https://github.com/Nous3508/urdf-inspector/releases)
+[**0.3.0 Preview 3 发布说明**](https://github.com/Nous3508/urdf-inspector/releases/tag/v0.3.0-preview.3) · [更新记录](CHANGELOG.md) · [历史版本](https://github.com/Nous3508/urdf-inspector/releases)
 
 | 版本 | 下载 | 打开方式 |
 | --- | --- | --- |
-| Preview 2 桌面版 | [Windows ZIP](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF-Inspector-WebView2-0.3.0-preview.2.zip) | 完整解压后双击 `URDF Inspector.exe` |
-| Preview 2 网页版 | [离线 HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/URDF_Inspector-0.3.0-preview.2.html) | 用桌面浏览器直接打开 |
+| Preview 3 桌面版 | [Windows ZIP](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF-Inspector-WebView2-0.3.0-preview.3.zip) | 完整解压后双击 `URDF Inspector.exe` |
+| Preview 3 网页版 | [离线 HTML](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/URDF_Inspector-0.3.0-preview.3.html) | 用桌面浏览器直接打开 |
 | 稳定版 | [最新稳定版](https://github.com/Nous3508/urdf-inspector/releases/latest) | 从发布页下载便携包，解压后运行 |
 
-[Preview 2 的 SHA-256 校验值](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.2/SHA256SUMS.txt) · 建议在使用预览版前保留原始模型包。
+[Preview 3 的 SHA-256 校验值](https://github.com/Nous3508/urdf-inspector/releases/download/v0.3.0-preview.3/SHA256SUMS.txt) · 建议在使用预览版前保留原始模型包。
 
 Windows 桌面版需要 Windows 10 或 11 x64、.NET Framework 4.8 和 WebView2 Runtime。便携包未签名，首次运行时系统可能显示提示。三维预览需要支持 WebGL 的图形环境。
 
@@ -220,7 +220,7 @@ Node.js 需要 `^20.19.0` 或 `>=22.12.0`（Vite 8 的要求）。
 npm run build
 ```
 
-默认使用 `main` 分支的源码。如需复现 Preview 2，可在安装依赖前检出标签 `v0.3.0-preview.2`。脚本 `scripts/inline-build.mjs` 会生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
+默认使用 `main` 分支的源码。如需复现 Preview 3，可在安装依赖前检出标签 `v0.3.0-preview.3`。脚本 `scripts/inline-build.mjs` 会生成 `dist/index.html` 和 `dist/URDF_Inspector.html`。
 
 ### 桌面版（WebView2）
 
